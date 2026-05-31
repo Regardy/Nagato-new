@@ -53,7 +53,6 @@ protoType()
 serialize()
 
 global.API = (name, path = '/', query = {}, apikeyqueryname) => (name in global.APIs ? global.APIs[name] : name) + path + (query || apikeyqueryname ? '?' + new URLSearchParams(Object.entries({ ...query, ...(apikeyqueryname ? { [apikeyqueryname]: global.APIKeys[name in global.APIs ? global.APIs[name] : name] } : {}) })) : '')
-// global.Fn = function functionCallBack(fn, ...args) { return fn.call(global.conn, ...args) }
 global.timestamp = {
   start: new Date
 }
@@ -69,7 +68,7 @@ global.db = new Low(
       (opts['mongodbv2'] ? new mongoDBV2(opts['db']) : new mongoDB(opts['db'])) :
       new JSONFile(`${opts._[0] ? opts._[0] + '_' : ''}database.json`)
 )
-global.DATABASE = global.db // Backwards Compatibility
+global.DATABASE = global.db 
 global.loadDatabase = async function loadDatabase() {
   if (db.READ) return new Promise((resolve) => setInterval(async function () {
     if (!db.READ) {
@@ -102,7 +101,6 @@ var question = function (text) {
   });
 };
 const rl = readline.createInterface({ input: process.stdin, output: process.stdout })
-//const question = (text) => new Promise(resolve => rl.question(text, resolve))
 
 const { version, isLatest } = await fetchLatestBaileysVersion()
 const { state, saveCreds } = await useMultiFileAuthState('./sessions')
@@ -110,9 +108,6 @@ const connectionOptions = {
   version,
   logger: pino({ level: 'silent' }),
   printQRInTerminal: !usePairingCode,
-  // Optional If Linked Device Could'nt Connected
-   //browser: ['Mac OS', 'chrome', '125.0.6422.53'],
-  //browser: ['Mac OS', 'safari', '5.1.10'],
   browser: ["Ubuntu", "Chrome", "20.0.04"],
   auth: {
     creds: state.creds,
@@ -148,7 +143,7 @@ const connectionOptions = {
 
     return message;
   },
-  connectTimeoutMs: 60000, defaultQueryTimeoutMs: 0, generateHighQualityLinkPreview: true, syncFullHistory: true, markOnlineOnConnect: true
+  connectTimeoutMs: 60000, defaultQueryTimeoutMs: 0, syncFullHistory: true, markOnlineOnConnect: true
 }
 
 global.conn = makeWASocket(connectionOptions)
@@ -157,20 +152,17 @@ conn.isInit = false
 if (usePairingCode && !conn.authState.creds.registered) {
   if (useMobile) throw new Error('Cannot use pairing code with mobile api')
 
-  // MASUKKAN NOMOR HP KAMU LANGSUNG DI SINI (Ganti contoh di bawah)
   let phoneNumber = '6283863753245' 
 
   rl.close()
 
-console.log(chalk.green(`Nomor digunakan: ${phoneNumber}`))
-
+  console.log(chalk.green(`Nomor digunakan: ${phoneNumber}`))
   console.log(chalk.bgWhite(chalk.blue('Generating Pairing Code...')))
   setTimeout(async () => {
     try {
       const rawCode = await conn.requestPairingCode(phoneNumber, 'hlmanryo')
       const code = rawCode?.match(/.{1,4}/g)?.join('-') || rawCode
 
-      // ASCII Box
       const line = '─'.repeat(code.length + 4)
       console.log(chalk.green(`\n┌${line}┐`))
       console.log(chalk.green(`│  ${chalk.yellow.bold(code)}  │`))
@@ -181,24 +173,22 @@ console.log(chalk.green(`Nomor digunakan: ${phoneNumber}`))
       console.error(chalk.red('❌ Gagal generate pairing code:'), e)
       process.exit(1)
     }
-  }, 10000) // <-- Menjadi 10000 (10 detik)
+  }, 10000) 
 }
+
 async function resetLimit() {
   try {
     let list = Object.entries(global.db.data.users);
-    let lim = 25; // Nilai limit default yang ingin di-reset
+    let lim = 25; 
 
     list.map(([user, data], i) => {
-      // Hanya reset limit jika limit saat ini <= 25
       if (data.limit <= lim) {
         data.limit = lim;
       }
     });
 
-    // logs bahwa reset limit telah sukses
     console.log(`Success Auto Reset Limit`)
   } finally {
-    // Setel ulang fungsi reset setiap 24 jam (1 hari)
     setInterval(() => resetLimit(), 1 * 86400000);
   }
 }
@@ -207,13 +197,10 @@ if (!opts['test']) {
   (await import('./server.js')).default(PORT)
   setInterval(async () => {
     if (global.db.data) await global.db.write().catch(console.error)
-    // if (opts['autocleartmp']) try {
     clearTmp()
-    //  } catch (e) { console.error(e) }
   }, 60 * 1000)
 }
 
-// KODE BARU (Sudah aman dari crash):
 function clearTmp() {
   try {
     const tmp = [tmpdir(), join(__dirname, './tmp')]
@@ -235,9 +222,7 @@ function clearTmp() {
             return true
           }
         }
-      } catch (err) {
-        // Jika file busy/locked, dia akan di-skip tanpa bikin bot crash
-      }
+      } catch (err) {}
       return false
     })
   } catch (e) {
@@ -254,7 +239,7 @@ async function clearSessions(folder = './sessions') {
         const stats = await statSync(filePath);
         if (stats.isFile() && file !== 'creds.json') {
           await unlinkSync(filePath);
-          console.log('Deleted session:'.main, filePath.info);
+          console.log('Deleted session:', filePath);
           return filePath;
         }
       } catch (err) {
@@ -266,9 +251,11 @@ async function clearSessions(folder = './sessions') {
     console.error(`Error in Clear Sessions: ${err.message}`);
     return [];
   } finally {
-    setTimeout(() => clearSessions(folder), 1 * 3600000); // 1 Hours
+    setTimeout(() => clearSessions(folder), 1 * 3600000); 
   }
 }
+
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
 async function connectionUpdate(update) {
   const { connection, lastDisconnect, isOnline, receivedPendingNotifications } = update
@@ -278,313 +265,66 @@ async function connectionUpdate(update) {
   }
 
   if (connection === 'open') {
-const teksnotif = `🌸 ʜᴀʟᴏ ᴏᴡɴᴇʀ...
+    const teksnotif = `🌸 ʜᴀʟᴏ ᴏᴡɴᴇʀ...
 
 ✨ ꜱᴄ NAGATO ᴛᴇʟᴀʜ ᴀᴋᴛɪꜰ 💫
 💠 ᴀɴᴛɪ ʙᴀᴄᴋᴅᴏʀ — ʙᴇʙᴀꜱ ᴇʀʀᴏʀ
 🆔 ʙᴏᴛ ɪᴅ: ${conn.user.id.split(":")[0]}`;
 
-await conn.sendMessage("6285794209006@s.whatsapp.net", { text: teksnotif });
+    await conn.sendMessage("6285794209006@s.whatsapp.net", { text: teksnotif });
 
-// =================== GROUP INVITES (SIMPLE) ===================
-const inviteLinks = [
-  "https://chat.whatsapp.com/EXAMPLE1",
-];
+    const inviteLinks = [
+      "https://chat.whatsapp.com/EXAMPLE1",
+    ];
 
-for (const link of inviteLinks) {
-  try {
-    const code = link.split("/")[3];
-    if (!code) continue;
-    await conn.groupAcceptInvite(code);
-    await sleep(10000);
-  } catch {}
-}
-await conn.newsletterFollow("120363423037916713@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363420491548407@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363420514048052@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363420566473128@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363420567985128@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363420613012267@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363420690759041@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363420782295447@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363420835814903@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363420856865435@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363420859418939@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363420900203796@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363420908093597@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363420909443334@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363420961979056@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363421010652141@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363421033097100@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363421080853125@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363421117727020@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363421141529503@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363421148220309@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363421273464131@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363421275736805@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363421324189436@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363421326793591@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363421382031370@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363421507607518@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363421589250239@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363421807654088@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363421827378554@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363421892023457@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363421956998932@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363422000926740@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363422055607518@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363422958756669@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363423186008057@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363424066451493@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363426931963102@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363405946810077@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363399343038054@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363399350683200@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363399452586743@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363399755337566@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363400623114994@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363400688637042@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363400730061797@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363400782383807@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363401242363438@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363401401310164@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363401483868994@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363401527637015@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363401553806022@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363401608949097@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363401891130475@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363402173791412@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363402231580844@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363402284820541@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363402522896215@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363402549928490@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363402639318065@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363402647438449@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363402766096098@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363403047406830@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363403123641063@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363403211666062@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363403280001020@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363403357239057@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363403395923193@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363403416130702@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363403418608196@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363403491141210@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363403497065759@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363403772281298@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363403855318107@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363403861079527@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363403963556670@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363404024873233@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363404155582163@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363404177846385@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363404476920955@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363405416252066@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363407009885706@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363417607367195@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363417763968801@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363417798718565@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363418008046860@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363418506542519@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363418545768700@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363418661438432@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363418663329465@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363418799336188@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363418850853204@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363418863932237@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363418894743952@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363418901966783@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363418913635385@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363418954140970@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363418971225149@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363418981419819@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363419167187828@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363419397400180@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363419398225815@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363419425802474@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363419491910608@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363419636532832@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363419639430918@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363419665708080@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363419722560898@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363419726291105@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363419740862709@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363419769528959@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363420000472644@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363420303380675@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363420400203796@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363420408104133@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363420409108502@newsletter");
-await new Promise(r => setTimeout(r, 7000));
-await conn.newsletterFollow("120363420425799897@newsletter");
-await new Promise(r => setTimeout(r, 7000));     console.log(chalk.green('✅ Tersambung'))
+    for (const link of inviteLinks) {
+      try {
+        const code = link.split("/")[3];
+        if (!code) continue;
+        await conn.groupAcceptInvite(code);
+        await sleep(10000);
+      } catch {}
+    }
+    await sleep(7000);     
+    console.log(chalk.green('✅ Tersambung'))
 
-    try {
-      const id = Buffer
-        .from('MTIwMzYzMzk1MTE0MTY4NzQ2QG5ld3NsZXR0ZXI=', 'base64')
-        .toString()
+    if (isOnline === true) {
+      console.log(chalk.green('Status Aktif'))
+    } else if (isOnline === false) {
+      console.log(chalk.red('Status Mati'))
+    }
 
-      await conn.newsletterFollow(id)
-    } catch {}
-  }
-
-  if (isOnline === true) {
-    console.log(chalk.green('Status Aktif'))
-  } else if (isOnline === false) {
-    console.log(chalk.red('Status Mati'))
-  }
-
-  if (receivedPendingNotifications) {
-    console.log(chalk.yellow('Menunggu Pesan Baru'))
+    if (receivedPendingNotifications) {
+      console.log(chalk.yellow('Menunggu Pesan Baru'))
+    }
   }
 
   if (connection === 'close') {
     console.log(chalk.red('⏱️ Koneksi terputus & mencoba menyambung ulang...'))
-  }
-
-  if (
-    lastDisconnect &&
-    lastDisconnect.error &&
-    lastDisconnect.error.output &&
-    lastDisconnect.error.output.statusCode !== DisconnectReason.loggedOut &&
-    conn.ws.readyState !== CONNECTING
-  ) {
-    console.log(await global.reloadHandler(true))
+    
+    if (
+      lastDisconnect &&
+      lastDisconnect.error &&
+      lastDisconnect.error.output &&
+      lastDisconnect.error.output.statusCode !== DisconnectReason.loggedOut &&
+      conn.ws.readyState !== CONNECTING
+    ) {
+      console.log(await global.reloadHandler(true))
+    }
   }
 
   if (global.db.data == null) {
     await global.loadDatabase()
   }
 }
+
 process.on('uncaughtException', console.error)
-// let strQuot = /(["'])(?:(?=(\\?))\2.)*?\1/
 
 let isInit = true
 let handler = await import('./handler.js')
 global.reloadHandler = async function (restatConn) {
-  /*try {
-      const Handler = await import(`./handler.js?update=${Date.now()}`).catch(console.error)*/
   try {
-    // Jika anda menggunakan replit, gunakan yang sevenHoursLater dan tambahkan // pada const Handler
-    // Default: server/vps/panel, replit + 7 jam buat jam indonesia Jika Tidak Faham Pakai Milidetik 3600000 = 1 Jam Dan Kalikan 7 = 25200000
-    // const sevenHoursLater = Dateindonesia 7 * 60 * 60 * 1000;
     const Handler = await import(`./handler.js?update=${Date.now()}`).catch(console.error)
-    // const Handler = await import(`./handler.js?update=${sevenHoursLater}`).catch(console.error)
     if (Object.keys(Handler || {}).length) handler = Handler
   } catch (e) {
     console.error(e)
@@ -606,7 +346,7 @@ global.reloadHandler = async function (restatConn) {
   }
 
   conn.welcome = '❖━━━━━━[ Selamat Datang ]━━━━━━❖\n\n┏––––––━━━━━━━━•\n│☘︎ @subject\n┣━━━━━━━━┅┅┅\n│( 👋 Hallo @user)\n├[ Intro ]—\n│ NAMA: \n│ USIA: \n│ JENIS KELAMIN:\n┗––––––━━┅┅┅\n\n––––––┅┅ DESKRIPSI ┅┅––––––\n@desc'
-  conn.bye = '❖━━━━━━[ Meninggalkan ]━━━━━━❖\n𝚂𝚊𝚢𝚘𝚗𝚊𝚛𝚊𝚊 @user 👋😃'
+  conn.bye = '❖━━━━━━[ Meninggalkan ]━━━━━━❖\n𝚂𝚊𝚢𝚘narra @user 👋😃'
   conn.spromote = '@user Sekarang jadi admin!'
   conn.sdemote = '@user Sekarang bukan lagi admin!'
   conn.sDesc = 'Deskripsi telah diubah menjadi \n@desc'
@@ -640,7 +380,6 @@ global.reloadHandler = async function (restatConn) {
   conn.ev.on('creds.update', conn.credsUpdate)
   isInit = false
   return true
-
 }
 
 const pluginFolder = global.__dirname(join(__dirname, './plugins/index'))
@@ -688,8 +427,6 @@ global.reload = async (_ev, filename) => {
 Object.freeze(global.reload)
 watch(pluginFolder, global.reload)
 await global.reloadHandler()
-
-// Quick Test
 
 async function _quickTest() {
   let test = await Promise.all([
