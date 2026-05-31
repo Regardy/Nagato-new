@@ -3,7 +3,7 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
   
   db.data.redeem = db.data.redeem || { code: '', limit: 0, exp: 0, money: 0, expired: 0 };
   
-  // 1. CEK APAKAH KODE REDEEM SUDAH EXPIRED
+  
   if (db.data.redeem.expired && Date.now() > db.data.redeem.expired) {
     m.reply('❌ *[ REDEEM CODE EXPIRED ]*\nMaaf, kode redeem ini sudah hangus/melewati batas waktu.');
     return;
