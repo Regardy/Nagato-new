@@ -1,6 +1,6 @@
 import moment from 'moment-timezone'
 
-const PAY_LINK = 'https://saweria.co/Hilmanytta'
+const PAY_LINK = 'https://saweria.co/rgbruhh'
 
 function ucapan() {
   const jam = moment().tz('Asia/Jakarta').hour()
@@ -21,7 +21,7 @@ Silakan lakukan pembayaran melalui link Saweria di bawah ini:
 
 🔗 ${PAY_LINK}
 
-Setelah pembayaran, kirim bukti transfer agar pesanan bisa segera diproses 🙏✨
+Setelah pembayaran, kirim bukti transfer ke nomor owner agar pesanan bisa segera diproses 🙏✨
 Terima kasih sudah order di store kami 💗
 `.trim()
 
