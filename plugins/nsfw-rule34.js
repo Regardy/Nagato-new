@@ -4,7 +4,7 @@ let handler = async (m, { conn }) => {
   try {
     await conn.sendMessage(m.chat, { react: { text: '🔞', key: m.key } })
 
-    const res = await fetch('https://api.nekolabs.my.id/random/rule34')
+    const res = await fetch('https://github.com/Rule-34/API.git')
     if (!res.ok) throw new Error(`❌ Gagal fetch: ${res.statusText}`)
 
     const buffer = await res.buffer()
