@@ -5,7 +5,7 @@ let handler = async (m, { conn, text, command }) => {
   
     await conn.sendMessage(m.chat, { react: { text: '⏳', key: m.key } })
     try {
-        const port = process.env.PORT || process.env.SERVER_PORT || 3000
+        const res = await fetch(`http://localhost:3000/api/download?url=${encodeURIComponent(text)}`)
         const res = await fetch(`http://localhost:${port}/api/download?url=${encodeURIComponent(text)}`)
         
         if (!res.ok) throw new Error('API internal lu mampet/error')
