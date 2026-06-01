@@ -81,7 +81,7 @@ global.psaweria = 'https://tako.id/Regaa'
 
 /* ===== MENU MEDIA ===== */
 global.menuThumb = 'https://raw.githubusercontent.com/Regardy/nagato-bot/refs/heads/main/media/Nagato.jpg' // thumbnail menu
-global.menuAudio = 'https://files.catbox.moe/4xosrc.mp3' // sound menu
+global.menuAudio = 'https://files.catbox.moe/14wk5o.mp3' // sound menu
 
 /*============= CHANNEL =============*/
 global.chId = '120363258256492594@newsletter' // id CH
