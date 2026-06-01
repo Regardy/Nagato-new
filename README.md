@@ -8,7 +8,7 @@
 <p align="center">
   <img src="https://img.shields.io/github/stars/himanackerman/RYO-YAMADA-MD-?style=flat-square">
   <img src="https://img.shields.io/github/forks/himanackerman/RYO-YAMADA-MD-?style=flat-square">
-  <a href="https://whatsapp.com/channel/0029VbAYjQgKrWQulDTYcg2K">
+  <a href="">
     <img src="https://img.shields.io/badge/WHATSAPP_CHANNEL-25D366?style=flat-square&logo=whatsapp&logoColor=white">
   </a>
 </p>
