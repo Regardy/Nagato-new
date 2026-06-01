@@ -107,16 +107,7 @@ User adalah orang yang cukup dekat dan bikin kamu penasaran.
 
     await conn.sendMessage(m.chat, {
       text: result.text,
-      contextInfo: {
-        externalAdReply: {
-          title: "Waguri AI",
-          body: "Kaoruko Wuguri sedang mendengarkanmu",
-          thumbnailUrl: "https://files.catbox.moe/urhewo.jpg",
-          sourceUrl: "https://github.com/himanackerman",
-          mediaType: 1,
-          renderLargerThumbnail: true
-        }
-      }
+     
     }, { quoted: m })
 
   } catch (err) {

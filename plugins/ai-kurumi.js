@@ -22,14 +22,7 @@ let handler = async (m, { conn, text }) => {
 
     await conn.sendMessage(m.chat, {
       text: data.result,
-      contextInfo: {
-        externalAdReply: {
-          title: "Kurumi Tokisaki AI",
-          thumbnailUrl: "https://raw.githubusercontent.com/himanackerman/Image/main/1767877404043-832.jpeg",
-          mediaType: 1,
-          renderLargerThumbnail: true
-        }
-      }
+ 
     }, { quoted: m })
 
   } catch (err) {

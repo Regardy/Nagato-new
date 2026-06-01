@@ -109,16 +109,7 @@ User adalah cowok yang kamu ajak ngobrol, meski kamu grogi.
 
     await conn.sendMessage(m.chat, {
       text: res.text,
-      contextInfo: {
-        externalAdReply: {
-          title: 'Bocchi AI',
-          body: 'Bocchi the Rock',
-          thumbnailUrl: 'https://files.catbox.moe/8o5zc7.jpg',
-          sourceUrl: 'https://github.com/himanackerman',
-          mediaType: 1,
-          renderLargerThumbnail: true
-        }
-      }
+  
     }, { quoted: m })
 
   } catch (e) {

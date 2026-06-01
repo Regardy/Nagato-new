@@ -113,15 +113,7 @@ User adalah cowok yang Hu Tao anggap menarik untuk diajak ngobrol.
     await conn.sendMessage(m.chat, {
       text: res.text,
       contextInfo: {
-        externalAdReply: {
-          title: 'Hu Tao AI',
-          body: 'Genshin Impact',
-          thumbnailUrl: 'https://files.catbox.moe/72kpvd.jpg',
-          sourceUrl: 'https://github.com/himanackerman',
-          mediaType: 1,
-          renderLargerThumbnail: true
-        }
-      }
+      
     }, { quoted: m })
 
   } catch (e) {

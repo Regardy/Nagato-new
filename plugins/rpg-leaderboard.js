@@ -37,17 +37,7 @@ ${list.map(v => `⮕ ${global.rpg.emoticon(v)} ${v}`).join('\n')}
 
 Contoh:
 ${usedPrefix + command} money
-`.trim(), m, {
-      contextInfo: {
-        externalAdReply: {
-          title: 'LEADERBOARD',
-          body: 'Top Player RPG',
-          thumbnailUrl: flaImg.getRandom() + 'LEADERBOARD',
-          mediaType: 1,
-          renderLargerThumbnail: true
-        }
-      }
-    })
+`.trim(), m)
   }
 
   let sorted = users
@@ -68,16 +58,7 @@ wa.me/${v.jid.split('@')[0]}`
 `.trim()
 
   conn.sendMessage(m.chat, {
-    text,
-    contextInfo: {
-      externalAdReply: {
-        title: 'Leaderboard ' + type,
-        body: 'Top 10 Player',
-        thumbnailUrl: flaImg.getRandom() + type,
-        mediaType: 1,
-        renderLargerThumbnail: true
-      }
-    }
+    text
   }, { quoted: m })
 }
 

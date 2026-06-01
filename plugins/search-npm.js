@@ -37,17 +37,7 @@ let handler = async (m, { conn, text, usedPrefix }) => {
     await conn.sendMessage(
       m.chat,
       {
-        text: caption.trim(),
-        contextInfo: {
-          externalAdReply: {
-            title: 'NPM Package Search',
-            body: 'Powered by manzxy.my.id',
-            thumbnailUrl: 'https://nodejs.org/static/images/logo.svg',
-            sourceUrl: 'https://www.npmjs.com',
-            mediaType: 1,
-            renderLargerThumbnail: false
-          }
-        }
+        text: caption.trim()
       },
       { quoted: m }
     )

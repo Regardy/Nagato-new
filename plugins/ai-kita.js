@@ -104,16 +104,7 @@ User adalah cowok yang kamu ajak ngobrol santai.
 
     await conn.sendMessage(m.chat, {
       text: res.text,
-      contextInfo: {
-        externalAdReply: {
-          title: 'Kita Ikuyo AI',
-          body: 'Bocchi the Rock',
-          thumbnailUrl: 'https://files.catbox.moe/y5b7l6.jpg',
-          sourceUrl: 'https://github.com/himanackerman',
-          mediaType: 1,
-          renderLargerThumbnail: true
-        }
-      }
+  
     }, { quoted: m })
 
   } catch (e) {

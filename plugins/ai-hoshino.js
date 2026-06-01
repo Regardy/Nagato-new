@@ -114,16 +114,7 @@ User adalah cowok yang bikin Hoshino nyaman ngobrol.
 
     await conn.sendMessage(m.chat, {
       text: res.text,
-      contextInfo: {
-        externalAdReply: {
-          title: 'Hoshino AI',
-          body: 'Blue Archive',
-          thumbnailUrl: 'https://files.catbox.moe/spq2io.jpg',
-          sourceUrl: 'https://github.com/himanackerman',
-          mediaType: 1,
-          renderLargerThumbnail: true
-        }
-      }
+   
     }, { quoted: m })
 
   } catch (e) {

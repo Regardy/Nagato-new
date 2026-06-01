@@ -108,16 +108,6 @@ User adalah seseorang yang membuat Elaina nyaman untuk ngobrol panjang.
 
     await conn.sendMessage(m.chat, {
       text: result.text,
-      contextInfo: {
-        externalAdReply: {
-          title: "Elaina AI",
-          body: "The Wandering Witch sedang mendengarkanmu",
-          thumbnailUrl: "https://raw.githubusercontent.com/himanackerman/Image/main/1769612088699-834.jpeg",
-          sourceUrl: "https://github.com/himanackerman",
-          mediaType: 1,
-          renderLargerThumbnail: true
-        }
-      }
     }, { quoted: m })
 
   } catch (err) {

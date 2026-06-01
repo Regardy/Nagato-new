@@ -75,17 +75,7 @@ let handler = async (m, { conn, text, command, usedPrefix, isOwner }) => {
       messageData.contextInfo = {
         forwardingScore: 999,
         isForwarded: true,
-        forwardedNewsletterMessageInfo: newsletterInfo,
-        externalAdReply: {
-          title: title.substring(0, 60),
-          body: 'NAGATO - MD',
-          thumbnail: thumbnailBuffer,
-          mediaType: 1,
-          renderLargerThumbnail: false,
-          sourceUrl: youtubeUrl,
-          mediaUrl: youtubeUrl,
-          showAdAttribution: false
-        }
+        forwardedNewsletterMessageInfo: newsletterInfo
       }
     }
 

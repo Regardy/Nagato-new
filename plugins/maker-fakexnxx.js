@@ -18,30 +18,12 @@ let handler = async (m, { conn, text }) => {
     
     await conn.sendMessage(m.chat, {
       image: { url: json.result.url },
-      caption: `Selesai!\n\nNama: ${name}\nQuote: ${quote}`,
-      contextInfo: {
-        externalAdReply: {
-          title: 'Fake XNXX',
-          body: name,
-          mediaType: 1,
-          renderLargerThumbnail: true,
-          sourceUrl: apiUrl
-        }
-      }
+      caption: `Selesai!\n\nNama: ${name}\nQuote: ${quote}`
     }, { quoted: m })
   } else {
     await conn.sendMessage(m.chat, {
       image: { url: apiUrl },
-      caption: `Selesai!\n\nNama: ${name}\nQuote: ${quote}`,
-      contextInfo: {
-        externalAdReply: {
-          title: 'Fake XNXX',
-          body: name,
-          mediaType: 1,
-          renderLargerThumbnail: false,
-          sourceUrl: apiUrl
-        }
-      }
+      caption: `Selesai!\n\nNama: ${name}\nQuote: ${quote}`
     }, { quoted: m })
   }
 }

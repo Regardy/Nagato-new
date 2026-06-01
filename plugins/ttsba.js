@@ -89,13 +89,7 @@ handler.before = async (m, { conn }) => {
       mimetype: 'audio/mpeg',
       ptt: true,
       contextInfo: {
-        mentionedJid: [user],
-        externalAdReply: {
-          title: `${selectedChar} - Blue Archive TTS`,
-          body: text.slice(0, 30) + (text.length > 30 ? "..." : ""),
-          thumbnailUrl: "https://i.ibb.co/0jqWZ4N/ba-tts.jpg",
-          sourceUrl: "https://bluearchive.nexon.com"
-        }
+        mentionedJid: [user]
       }
     }, { quoted: m })
     

@@ -27,16 +27,6 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
       audio: buffer,
       mimetype: 'audio/mpeg',
       fileName: `${data.title}.mp3`,
-      contextInfo: {
-        externalAdReply: {
-          title: data.title,
-          body: data.user,
-          thumbnailUrl: data.thumbnail,
-          sourceUrl: data.source_url,
-          mediaType: 1,
-          renderLargerThumbnail: true
-        }
-      }
     }, { quoted: m })
 
   } catch (e) {

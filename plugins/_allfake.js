@@ -16,18 +16,12 @@ handler.all = async function (m) {
 
     global.adReply = {
         contextInfo: {
-            forwardingScore: 999,
-            isForwarded: false,
+            isForwarded: true,
             forwardedNewsletterMessageInfo: {
                 newsletterName: `「 NAGATO - MD 」`,
-                newsletterJid: "120363395114168746@newsletter"
+                newsletterJid: "120363395114168746@newsletter",
+                serverMessageId: -1
             },
-            externalAdReply: {
-                title: `ꪀꪖᧁꪖꪻꪮ`,
-                body: `${momentGreeting()}`,
-                previewType: "PHOTO",
-                thumbnail: thumb
-            }
         }
     }
 

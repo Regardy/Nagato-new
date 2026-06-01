@@ -56,17 +56,7 @@ Minimal player yang bergabung untuk memulai game adalah 2 pemain.
 Taruhan: 1000000
 Hadiah: 900000000000`;
     await conn.sendMessage(m.chat, {
-      text: message,
-      contextInfo: {
-        externalAdReply: {
-          title: 'NAGATO - MD',
-          body: 'Ayo ikut dan menangkan hadiahnya!',
-          thumbnailUrl: 'https://telegra.ph/file/3463760976052aeac5f21.jpg',
-          sourceUrl: "",
-          mediaType: 1,
-          renderLargerThumbnail: true
-        }
-      }
+      text: message
     });
     return;
   }

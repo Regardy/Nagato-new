@@ -24,17 +24,7 @@ const handler = async (m, { conn, args, text, command }) => {
 
     await conn.sendMessage(m.chat, {
       image: { url: json.result },
-      caption: `✅ *Berhasil membuat logo Pornhub*\n\n• *Text1:* ${text1}\n• *Text2:* ${text2}`,
-      contextInfo: {
-        externalAdReply: {
-          title: "Pornhub Logo Generator",
-          body: "Powered By Zenzzz AI - MD",
-          thumbnailUrl: json.result,
-          mediaType: 1,
-          renderLargerThumbnail: true,
-          sourceUrl: json.result
-        }
-      }
+      caption: `✅ *Berhasil membuat logo Pornhub*\n\n• *Text1:* ${text1}\n• *Text2:* ${text2}`
     }, { quoted: m })
 
   } catch (e) {

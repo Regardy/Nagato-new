@@ -37,14 +37,7 @@ handler.before = async function (m, { match, usedPrefix }) {
         footer: '🍭 NAGATO - MD',
         headerType: 1,
         contextInfo: {
-          externalAdReply: {
-            title: "NAGATO Device",
-            body: "✨ Sistem AutoCorrect Command",
-            mediaType: 1,
-            renderLargerThumbnail: false,
-            thumbnail, // Foto baru
-            // sourceUrl: ""
-          }
+
         }
       }, { quoted: m })
     }

@@ -90,19 +90,7 @@ ${usedPrefix}open mythic 3
   let count = Math.floor(isNumber(args[1]) ? Math.min(Math.max(parseInt(args[1]), 1), Number.MAX_SAFE_INTEGER) : 1)
 
   if (!(type in listCrate)) {
-    return await conn.reply(m.chat, info, m, {
-      contextInfo: {
-        externalAdReply: {
-          showAdAttribution: true,
-          mediaType: 1,
-          title: 'RPG Crate',
-          body: 'Open your crate',
-          thumbnail: THUMB,
-          renderLargerThumbnail: true,
-          sourceUrl: ''
-        }
-      }
-    })
+    return await conn.reply(m.chat, info, m)
   }
 
   if (user[type] < count)

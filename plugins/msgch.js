@@ -20,17 +20,7 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
         content = { audio: await q.download(), mimetype: 'audio/mpeg', fileName: 'iyah.mp3', ptt: true };
     }
 
-    content.contextInfo = {
-        externalAdReply: {
-           // title: "MSG To Chanel",
-            body: `Pesan dari ${username}`,
-            thumbnailUrl: url,
-            sourceUrl: null,
-            mediaType: 1,
-            renderLargerThumbnail: false,
-            showAdAttribution: false
-        }
-    };
+    content.contextInfo = {};
 
     await conn.sendMessage(m.chat, { react: { text: '✅', key: m.key } });
     m.reply('PESAN MU TELAH TERKIRIM SILAHKAN CEK CHANNEL ANDA');

@@ -28,18 +28,7 @@ let handler = async (m, { conn }) => {
              `*Dirasakan:* ${gempa.Dirasakan}`;
 
   await conn.sendMessage(m.chat, {
-    text: teks,
-    contextInfo: {
-      externalAdReply: {
-        title: 'BMKG - Info Gempa Terkini',
-        body: `Magnitude ${gempa.Magnitude} | ${gempa.Wilayah}`,
-        thumbnailUrl: `https://data.bmkg.go.id/DataMKG/TEWS/${gempa.Shakemap}`,
-        sourceUrl: 'https://bmkg.go.id',
-        mediaType: 1,
-        renderLargerThumbnail: true,
-        showAdAttribution: true
-      }
-    }
+    text: teks
   }, { quoted: m });
 };
 

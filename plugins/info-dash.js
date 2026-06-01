@@ -15,16 +15,7 @@ let handler = async (m, { conn }) => {
   await conn.relayMessage(m.chat, {
     extendedTextMessage: {
       text: handlers,
-      contextInfo: {
-        externalAdReply: {
-          title: '',
-          mediaType: 1,
-          previewType: 0,
-          renderLargerThumbnail: true,
-          thumbnailUrl: 'https://telegra.ph/file/c43ee155efc11b774bee3.jpg',
-          sourceUrl: ''
-        }
-      },
+     
       mentions: [m.sender]
     }
   }, {})

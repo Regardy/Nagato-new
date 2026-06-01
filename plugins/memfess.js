@@ -15,16 +15,7 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
                 extendedTextMessage:{
                 text: teks, 
                 contextInfo: {
-                mentionedJid: [data.jid],
-                     externalAdReply: {
-                        title: 'M E N F E S S',
-                        mediaType: 1,
-                        previewType: 0,
-                        renderLargerThumbnail: true,
-                        thumbnailUrl: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRIyz1dMPkZuNleUyfXPMsltHwKKdVddTf4-A&usqp=CAU',
-                        sourceUrl: 'https://instagram.com/reymwmwk112', 
-                        showAdAttribution: true
-                    }
+                mentionedJid: [data.jid]
                 }
           }}, {}).then(() => {
             m.reply('Berhasil mengirim pesan menfess.')

@@ -33,12 +33,6 @@ export async function before(m) {
       msg: await this.reply(m.chat, caption, null, {
         contextInfo: {
           mentionedJid: [who],
-          externalAdReply: {
-            title: "-",
-            thumbnail: await (await this.getFile(
-              "https://cdn-icons-png.flaticon.com/128/4527/4527060.png"
-            )).data,
-          },
         },
       }),
       timestamp: now

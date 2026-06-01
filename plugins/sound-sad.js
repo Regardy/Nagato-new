@@ -20,17 +20,7 @@ let handler = async (m, { conn, args }) => {
   await conn.sendMessage(m.chat, {
     audio: audioBuffer,
     mimetype: 'audio/mpeg',
-    ptt: false,
-    contextInfo: {
-      externalAdReply: {
-        title: "🎧 Sad Music",
-        body: "Powered by NAGATO MD",
-        thumbnail: thumb,
-        sourceUrl: "https://github.com/Rangelofficial/Sad-Music",
-        mediaType: 2,
-        renderLargerThumbnail: false
-      }
-    }
+    ptt: false
   }, { quoted: m })
 }
 
