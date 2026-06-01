@@ -24,8 +24,26 @@ let handler = async (m, { conn, usedPrefix }) => {
       user.level++;
     }
 
+    let rewards = []
+    const levelRewards = [
+      { level: 10, limit: 15, money: 5000, text: 'Limit +15, Uang +5000' },
+      { level: 20, limit: 25, money: 15000, text: 'Limit +25, Uang +15000' },
+      { level: 30, limit: 35, money: 30000, text: 'Limit +35, Uang +30000' },
+      { level: 50, limit: 50, money: 75000, text: 'Limit +50, Uang +75000' },
+      { level: 100, limit: 100, money: 150000, text: 'Limit +100, Uang +150000' }
+    ]
+
+    for (let reward of levelRewards) {
+      if (before < reward.level && user.level >= reward.level) {
+        user.limit = (user.limit || 0) + reward.limit
+        user.money = (user.money || 0) + reward.money
+        rewards.push(reward.text)
+      }
+    }
+
     if (before !== user.level) {
-      await conn.reply(m.chat, `${name} Level Up!\n_${before}_ -> ${user.level}`.trim(), m);
+      let rewardText = rewards.length ? `\nBonus level: ${rewards.join(' | ')}` : ''
+      await conn.reply(m.chat, `${name} Level Up!\n_${before}_ -> ${user.level}${rewardText}`.trim(), m);
     }
     // Mengirim gambar profil
     await conn.sendFile(m.chat, pp, 'profile.jpg', 'Ini foto profil kamu!', m);

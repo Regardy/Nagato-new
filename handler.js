@@ -100,7 +100,7 @@ export async function handler(chatUpdate) {
 
         if (m.isBaileys) return
         if (global.db.data.users[m.sender]?.autolevelup) {
-            m.exp += Math.ceil(Math.random() * 10)
+            m.exp += Math.ceil(Math.random() * 5)
         }
 
         // Group Metadata
@@ -202,7 +202,7 @@ export async function handler(chatUpdate) {
 
                 m.isCommand = true
                 let xp = 'exp' in plugin ? parseInt(plugin.exp) : 17
-                if (xp < 200 && user?.autolevelup) m.exp += xp
+                if (xp > 0) m.exp += Math.max(1, Math.floor(xp * 0.5))
 
                 if (!isPrems && plugin.limit && user.limit < plugin.limit * 1) {
                     this.reply(m.chat, `[❗] Limit harian kamu telah habis`, m)
@@ -251,7 +251,7 @@ export async function handler(chatUpdate) {
         }
         
         let user = global.db.data.users[m.sender]
-        if (user && user.autolevelup) user.exp += (m.exp || 0)
+        if (user) user.exp += (m.exp || 0)
         if (user && m.limit) user.limit -= (m.limit * 1)
 
         try {
