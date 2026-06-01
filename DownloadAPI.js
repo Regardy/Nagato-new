@@ -26,7 +26,6 @@ app.get('/api/download', async (req, res) => {
 });
 
 // Otomatis ngebaca port dari panel Pterodactyl lu
-const port = process.env.PORT || process.env.SERVER_PORT || 3000;
-app.listen(port, () => {
-    console.log(`API Downloader nyala di port ${port}`);
+app.listen(3000, () => {
+    console.log('API Internal nyala di port 3000');
 });
