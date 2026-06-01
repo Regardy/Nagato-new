@@ -1,5 +1,6 @@
-const express = require('express');
-const youtubedl = require('youtube-dl-exec');
+import express from 'express';
+import youtubedl from 'youtube-dl-exec';
+
 const app = express();
 
 app.get('/api/download', async (req, res) => {
@@ -8,14 +9,13 @@ app.get('/api/download', async (req, res) => {
     if (!url) return res.status(400).json({ status: false, message: 'Mana linknya njir?' });
 
     try {
-        // dumpSingleJson buat narik data + link mentahannya tanpa nyimpen file ke server lu
+        // dumpSingleJson buat narik data + link mentahannya tanpa nyimpen file
         const data = await youtubedl(url, { dumpSingleJson: true, noWarnings: true });
         
         res.json({
             status: true,
             title: data.title,
             thumbnail: data.thumbnail,
-            // Format link video mentahannya biasanya ada di data.url
             media: data.url, 
             platform: data.extractor
         });
@@ -25,6 +25,8 @@ app.get('/api/download', async (req, res) => {
     }
 });
 
-app.listen(3000, () => {
-    console.log('API All-in-One Downloader nyala di port 3000');
+// Otomatis ngebaca port dari panel Pterodactyl lu
+const port = process.env.PORT || process.env.SERVER_PORT || 3000;
+app.listen(port, () => {
+    console.log(`API Downloader nyala di port ${port}`);
 });
