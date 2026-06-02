@@ -49,6 +49,5 @@ handler.help = ['profile [@user]']
 handler.tags = ['xp']
 handler.command = /^profile$/i
 handler.register = true
-handler.rpg = true
 
 export default handler
