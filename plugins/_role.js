@@ -5,13 +5,6 @@ let handler = (m) => m;
 handler.before = async function (m) {
 	let user = global.db.data.users[m.sender];
 	let before = user.level * 1;
-	if (user.autolevelup) {
-		while (canLevelUp(user.level, user.exp, global.multiplier)) user.level++;
-		// Kirim notifikasi jika level naik
-		if (before !== user.level) {
-			await this.reply(m.chat, `🎉 Selamat! Level kamu naik ke *${user.level}*! 🎊`, m).catch(e => console.log(e));
-		}
-	}
 
 	let role =
 		user.level <= 2

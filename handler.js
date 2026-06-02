@@ -1,4 +1,5 @@
 import { smsg } from './lib/simple.js'
+import { canLevelUp, setLevelFromExp } from './lib/levelling.js'
 import { format } from 'util'
 import { fileURLToPath } from 'url'
 import path, { join } from 'path'
@@ -12,6 +13,71 @@ import fetch from 'node-fetch'
 const { proto } = (await import('@adiwajshing/baileys')).default
 const isNumber = x => typeof x === 'number' && !isNaN(x)
 const delay = ms => isNumber(ms) && new Promise(resolve => setTimeout(resolve, ms))
+const RPG_EXP_SCALE = 0.4
+const isRpgPlugin = (plugin, name) => name.startsWith('rpg') || (plugin && Array.isArray(plugin.tags) && plugin.tags.includes('rpg'))
+
+function getRoleByLevel(level) {
+  return level <= 2 ? 'Newbie ㋡'
+    : level <= 4 ? 'Beginner 1 ⚊¹'
+    : level <= 6 ? 'Beginner 2 ⚊²'
+    : level <= 8 ? 'Beginner 3 ⚊³'
+    : level <= 10 ? 'Beginner 4 ⚊⁴'
+    : level <= 20 ? 'Adventurer 1 ⚌¹'
+    : level <= 30 ? 'Adventurer 2 ⚌²'
+    : level <= 40 ? 'Adventurer 3 ⚌³'
+    : level <= 50 ? 'Adventurer 4 ⚌⁴'
+    : level <= 60 ? 'Adventurer 5 ⚌⁵'
+    : level <= 70 ? 'Fighter 1 ☰¹'
+    : level <= 80 ? 'Fighter 2 ☰²'
+    : level <= 90 ? 'Fighter 3 ☰³'
+    : level <= 100 ? 'Fighter 4 ☰⁴'
+    : level <= 110 ? 'Fighter 5 ☰⁵'
+    : level <= 120 ? 'Brigand 1 ≣¹'
+    : level <= 130 ? 'Brigand 2 ≣²'
+    : level <= 140 ? 'Brigand 3 ≣³'
+    : level <= 150 ? 'Brigand 4 ≣⁴'
+    : level <= 160 ? 'Brigand 5 ≣⁵'
+    : level <= 170 ? 'Swordsman 1 ﹀¹'
+    : level <= 180 ? 'Swordsman 2 ﹀²'
+    : level <= 190 ? 'Swordsman 3 ﹀³'
+    : level <= 200 ? 'Swordsman 4 ﹀⁴'
+    : level <= 210 ? 'Swordsman 5 ﹀⁵'
+    : level <= 220 ? 'Brigand 1 ︾¹'
+    : level <= 230 ? 'Brigand 2 ︾²'
+    : level <= 240 ? 'Brigand 3 ︾³'
+    : level <= 250 ? 'Brigand 4 ︾⁴'
+    : level <= 260 ? 'Brigand 5 ︾⁵'
+    : level <= 270 ? '2nd Lt. Grade 1 ♢¹'
+    : level <= 280 ? '2nd Lt. Grade 2 ♢²'
+    : level <= 290 ? '2nd Lt. Grade 3 ♢³'
+    : level <= 300 ? '2nd Lt. Grade 4 ♢⁴'
+    : level <= 310 ? '2nd Lt. Grade 5 ♢⁵'
+    : level <= 320 ? '1st Lt. Grade 1 ♢♢¹'
+    : level <= 330 ? '1st Lt. Grade 2 ♢♢²'
+    : level <= 340 ? '1st Lt. Grade 3 ♢♢³'
+    : level <= 350 ? '1st Lt. Grade 4 ♢♢⁴'
+    : level <= 360 ? '1st Lt. Grade 5 ♢♢⁵'
+    : level <= 370 ? 'Major Grade 1 ✷¹'
+    : level <= 380 ? 'Major Grade 2 ✷²'
+    : level <= 390 ? 'Major Grade 3 ✷³'
+    : level <= 400 ? 'Major Grade 4 ✷⁴'
+    : level <= 410 ? 'Major Grade 5 ✷⁵'
+    : level <= 420 ? 'Colonel Grade 1 ✷✷¹'
+    : level <= 430 ? 'Colonel Grade 2 ✷✷²'
+    : level <= 440 ? 'Colonel Grade 3 ✷✷³'
+    : level <= 450 ? 'Colonel Grade 4 ✷✷⁴'
+    : level <= 460 ? 'Colonel Grade 5 ✷✷⁵'
+    : level <= 470 ? 'Brigadier Early ✰'
+    : level <= 480 ? 'Brigadier Silver ✩'
+    : level <= 490 ? 'Brigadier gold ✯'
+    : level <= 500 ? 'Brigadier Platinum ✬'
+    : level <= 600 ? 'Brigadier Diamond ✪'
+    : level <= 700 ? 'Hero'
+    : level <= 800 ? 'Paladin'
+    : level <= 900 ? 'Legend'
+    : level <= 1000 ? 'Demigod'
+    : '𖤐 G O D 𖤐'
+}
 
 export async function handler(chatUpdate) {
     this.msgqueque = this.msgqueque || []
@@ -218,6 +284,7 @@ export async function handler(chatUpdate) {
                     match, usedPrefix, noPrefix, _args, args, command, text, conn: this,
                     participants, groupMetadata, user, bot, isROwner, isOwner, isRAdmin, isAdmin, isBotAdmin, isPrems, chatUpdate, __dirname: ___dirname, __filename
                 }
+                let beforePluginExp = user.exp || 0
 
                 try {
                     await plugin.call(this, m, extra)
@@ -238,6 +305,12 @@ export async function handler(chatUpdate) {
                         }
                     }
                     if (m.limit) m.reply(+m.limit + ' Limit terpakai')
+                    if (isRpgPlugin(plugin, name)) {
+                        let gain = (user.exp || 0) - beforePluginExp
+                        if (gain > 0) {
+                            user.exp = beforePluginExp + Math.max(0, Math.floor(gain * RPG_EXP_SCALE))
+                        }
+                    }
                 }
                 break
             }
@@ -251,7 +324,19 @@ export async function handler(chatUpdate) {
         }
         
         let user = global.db.data.users[m.sender]
-        if (user) user.exp += (m.exp || 0)
+        let expGain = m.exp || 0
+        if (m.plugin && m.plugin.startsWith('rpg')) expGain = Math.floor(expGain * RPG_EXP_SCALE)
+        let beforeLevel = user ? user.level : 0
+        if (user) {
+            user.exp += expGain
+            if (user.autolevelup) {
+                let leveled = setLevelFromExp(user, global.multiplier)
+                if (leveled) {
+                    user.role = getRoleByLevel(user.level)
+                    await this.reply(m.chat, `🎉 Selamat! Level kamu naik ke *${user.level}*! 🎊\n• Role baru: *${user.role}*`, m).catch(() => null)
+                }
+            }
+        }
         if (user && m.limit) user.limit -= (m.limit * 1)
 
         try {

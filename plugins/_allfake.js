@@ -19,7 +19,7 @@ handler.all = async function (m) {
             isForwarded: true,
             forwardedNewsletterMessageInfo: {
                 newsletterName: `「 NAGATO - MD 」`,
-                newsletterJid: "120363395114168746@newsletter",
+                newsletterJid: "120363258256492594@newsletter",
                 serverMessageId: -1
             },
         }

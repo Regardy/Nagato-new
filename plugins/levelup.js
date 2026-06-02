@@ -1,5 +1,5 @@
 import fetch from 'node-fetch';
-import { canLevelUp, xpRange } from '../lib/levelling.js';
+import { canLevelUp, xpRange, getRoleByLevel } from '../lib/levelling.js';
 
 let handler = async (m, { conn, usedPrefix }) => {
   let who = m.sender;
@@ -23,6 +23,8 @@ let handler = async (m, { conn, usedPrefix }) => {
     while (canLevelUp(user.level, user.exp, global.multiplier)) {
       user.level++;
     }
+
+    user.role = getRoleByLevel(user.level)
 
     let rewards = []
     const levelRewards = [
