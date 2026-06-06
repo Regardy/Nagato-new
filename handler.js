@@ -1,5 +1,4 @@
 import { smsg } from './lib/simple.js'
-import { canLevelUp, setLevelFromExp } from './lib/levelling.js'
 import { format } from 'util'
 import { fileURLToPath } from 'url'
 import path, { join } from 'path'
@@ -10,79 +9,15 @@ import fetch from 'node-fetch'
 /**
  * @type {import('@adiwajshing/baileys')}
  */
-const { proto } = (await import('@adiwajshing/baileys')).default
+const { proto } = (await import('@itsliaaa/baileys')).default
 const isNumber = x => typeof x === 'number' && !isNaN(x)
 const delay = ms => isNumber(ms) && new Promise(resolve => setTimeout(resolve, ms))
-const RPG_EXP_SCALE = 0.4
-const isRpgPlugin = (plugin, name) => name.startsWith('rpg') || (plugin && Array.isArray(plugin.tags) && plugin.tags.includes('rpg'))
-
-function getRoleByLevel(level) {
-  return level <= 2 ? 'Newbie ㋡'
-    : level <= 4 ? 'Beginner 1 ⚊¹'
-    : level <= 6 ? 'Beginner 2 ⚊²'
-    : level <= 8 ? 'Beginner 3 ⚊³'
-    : level <= 10 ? 'Beginner 4 ⚊⁴'
-    : level <= 20 ? 'Adventurer 1 ⚌¹'
-    : level <= 30 ? 'Adventurer 2 ⚌²'
-    : level <= 40 ? 'Adventurer 3 ⚌³'
-    : level <= 50 ? 'Adventurer 4 ⚌⁴'
-    : level <= 60 ? 'Adventurer 5 ⚌⁵'
-    : level <= 70 ? 'Fighter 1 ☰¹'
-    : level <= 80 ? 'Fighter 2 ☰²'
-    : level <= 90 ? 'Fighter 3 ☰³'
-    : level <= 100 ? 'Fighter 4 ☰⁴'
-    : level <= 110 ? 'Fighter 5 ☰⁵'
-    : level <= 120 ? 'Brigand 1 ≣¹'
-    : level <= 130 ? 'Brigand 2 ≣²'
-    : level <= 140 ? 'Brigand 3 ≣³'
-    : level <= 150 ? 'Brigand 4 ≣⁴'
-    : level <= 160 ? 'Brigand 5 ≣⁵'
-    : level <= 170 ? 'Swordsman 1 ﹀¹'
-    : level <= 180 ? 'Swordsman 2 ﹀²'
-    : level <= 190 ? 'Swordsman 3 ﹀³'
-    : level <= 200 ? 'Swordsman 4 ﹀⁴'
-    : level <= 210 ? 'Swordsman 5 ﹀⁵'
-    : level <= 220 ? 'Brigand 1 ︾¹'
-    : level <= 230 ? 'Brigand 2 ︾²'
-    : level <= 240 ? 'Brigand 3 ︾³'
-    : level <= 250 ? 'Brigand 4 ︾⁴'
-    : level <= 260 ? 'Brigand 5 ︾⁵'
-    : level <= 270 ? '2nd Lt. Grade 1 ♢¹'
-    : level <= 280 ? '2nd Lt. Grade 2 ♢²'
-    : level <= 290 ? '2nd Lt. Grade 3 ♢³'
-    : level <= 300 ? '2nd Lt. Grade 4 ♢⁴'
-    : level <= 310 ? '2nd Lt. Grade 5 ♢⁵'
-    : level <= 320 ? '1st Lt. Grade 1 ♢♢¹'
-    : level <= 330 ? '1st Lt. Grade 2 ♢♢²'
-    : level <= 340 ? '1st Lt. Grade 3 ♢♢³'
-    : level <= 350 ? '1st Lt. Grade 4 ♢♢⁴'
-    : level <= 360 ? '1st Lt. Grade 5 ♢♢⁵'
-    : level <= 370 ? 'Major Grade 1 ✷¹'
-    : level <= 380 ? 'Major Grade 2 ✷²'
-    : level <= 390 ? 'Major Grade 3 ✷³'
-    : level <= 400 ? 'Major Grade 4 ✷⁴'
-    : level <= 410 ? 'Major Grade 5 ✷⁵'
-    : level <= 420 ? 'Colonel Grade 1 ✷✷¹'
-    : level <= 430 ? 'Colonel Grade 2 ✷✷²'
-    : level <= 440 ? 'Colonel Grade 3 ✷✷³'
-    : level <= 450 ? 'Colonel Grade 4 ✷✷⁴'
-    : level <= 460 ? 'Colonel Grade 5 ✷✷⁵'
-    : level <= 470 ? 'Brigadier Early ✰'
-    : level <= 480 ? 'Brigadier Silver ✩'
-    : level <= 490 ? 'Brigadier gold ✯'
-    : level <= 500 ? 'Brigadier Platinum ✬'
-    : level <= 600 ? 'Brigadier Diamond ✪'
-    : level <= 700 ? 'Hero'
-    : level <= 800 ? 'Paladin'
-    : level <= 900 ? 'Legend'
-    : level <= 1000 ? 'Demigod'
-    : '𖤐 G O D 𖤐'
-}
 
 export async function handler(chatUpdate) {
     this.msgqueque = this.msgqueque || []
     if (!chatUpdate) return
     this.pushMessage(chatUpdate.messages).catch(console.error)
+    
     let m = chatUpdate.messages[chatUpdate.messages.length - 1]
     if (!m) return
     
@@ -91,10 +26,56 @@ export async function handler(chatUpdate) {
     if (global.db.data == null) await global.loadDatabase()
     
     try {
-        m = smsg(this, m) || m
-        if (!m) return
-        m.exp = 0
-        m.limit = false
+    m = smsg(this, m) || m
+    if (!m) return
+
+    m.exp = 0
+    m.limit = false
+
+m.senderPN = m.sender
+
+if (m.sender?.endsWith('@lid')) {
+    const resolved = await conn.findUserId(m.sender).catch(() => null)
+    if (resolved?.phoneNumber) {
+        m.senderPN = resolved.phoneNumber
+    }
+}
+
+m.mentionedJidPN = []
+
+if (Array.isArray(m.mentionedJid)) {
+    m.mentionedJidPN = await Promise.all(
+        m.mentionedJid.map(async jid => {
+            if (!jid?.endsWith('@lid')) return jid
+
+            const resolved = await conn.findUserId(jid).catch(() => null)
+            return resolved?.phoneNumber || jid
+        })
+    )
+}
+
+m.quotedSenderPN = m.quoted?.sender || null
+
+if (m.quoted?.sender?.endsWith('@lid')) {
+    const resolved = await conn.findUserId(m.quoted.sender).catch(() => null)
+
+    if (resolved?.phoneNumber) {
+        m.quotedSenderPN = resolved.phoneNumber
+    }
+}
+        // Cache pushName untuk welcome/goodbye
+        if (m.pushName && m.sender) {
+            if (!global.nameCache) global.nameCache = {}
+            global.nameCache[m.sender] = m.pushName
+        }
+
+        // Detect group icon change (stub type 22 = GROUP_CHANGE_ICON)
+        if (m.messageStubType === 22 && m.chat?.endsWith('@g.us')) {
+            let chats = global.db.data.chats?.[m.chat]
+            if (chats?.detect) {
+                await this.sendMessage(m.chat, { text: chats.sIcon || '```Icon grup diganti```' }).catch(console.error)
+            }
+        }
 
         // auto typing 
         if (global.autotyping && typeof this.sendPresenceUpdate === 'function') {
@@ -111,7 +92,319 @@ export async function handler(chatUpdate) {
             
             let user = global.db.data.users[m.sender]
             const defaults = {
-                registered: false, name: m.name || '', age: -1, regTime: -1, level: 0, warn: 0, exp: 0, limit: 100, afk: -1, afkReason: '', banned: false, banReason: '', role: 'Free user', autolevelup: true, chip: 0, money: 0, atm: 0, fullatm: 0, bank: 0, health: 100, energy: 100, sleep: 100, potion: 0, trash: 0, wood: 0, rock: 0, string: 0, petfood: 0, emerald: 0, diamond: 0, gold: 0, botol: 0, kardus: 0, kaleng: 0, gelas: 0, plastik: 0, iron: 0, common: 0, uncommon: 0, mythic: 0, legendary: 0, umpan: 0, pet: 0, paus: 0, kepiting: 0, gurita: 0, cumi: 0, buntal: 0, dory: 0, lumba: 0, lobster: 0, hiu: 0, udang: 0, orca: 0, banteng: 0, gajah: 0, harimau: 0, kambing: 0, panda: 0, buaya: 0, kerbau: 0, sapi: 0, monyet: 0, babihutan: 0, babi: 0, ayam: 0, steak: 0, ayam_goreng: 0, ribs: 0, roti: 0, udang_goreng: 0, bacon: 0, gandum: 0, minyak: 0, garam: 0, ojek: 0, polisi: 0, roket: 0, taxy: 0, lockBankCD: 0, lasthackbank: 0, lastadventure: 0, lastkill: 0, lastmisi: 0, lastdungeon: 0, lastwar: 0, lastsda: 0, lastduel: 0, lastmining: 0, lasthunt: 0, lastgift: 0, lastberkebon: 0, lastdagang: 0, lasthourly: 0, lastbansos: 0, lastrampok: 0, lastclaim: 0, lastnebang: 0, lastweekly: 0, lastmonthly: 0, apel: 0, anggur: 0, jeruk: 0, mangga: 0, pisang: 0, makanan: 0, bibitanggur: 0, bibitpisang: 0, bibitapel: 0, bibitmangga: 0, bibitjeruk: 0, horse: 0, horseexp: 0, cat: 0, catexp: 0, fox: 0, foxexp: 0, dogexp: 0, robo: 0, roboexp: 0, dragon: 0, dragonexp: 0, lion: 0, lionexp: 0, rhinoceros: 0, rhinocerosexp: 0, centaur: 0, centaurexp: 0, kyubi: 0, kyubiexp: 0, griffin: 0, griffinexp: 0, phonix: 0, phonixexp: 0, wolf: 0, wolfexp: 0, horselastfeed: 0, catlastfeed: 0, robolastfeed: 0, foxlastfeed: 0, doglastfeed: 0, dragonlastfeed: 0, lionlastfeed: 0, rhinoceroslastfeed: 0, centaurlastfeed: 0, kyubilastfeed: 0, griffinlastfeed: 0, phonixlastfeed: 0, wolflastfeed: 0, armor: 0, armordurability: 0, sword: 0, sworddurability: 0, pickaxe: 0, pickaxedurability: 0, fishingrod: 0, fishingroddurability: 0, robodurability: 0
+            registered: false,
+            name: m.name || '',
+            nama: '',
+            username: '',
+            age: -1,
+            regTime: -1,
+            
+            level: 0,
+            exp: 0,
+            totalexp: 0,
+            limit: 100,
+            freelimit: 0,
+            warn: 0,
+            warned: 0,
+            
+            afk: -1,
+            afkReason: '',
+            
+            banned: false,
+            banReason: '',
+            role: 'Free user',
+            autolevelup: false,
+            
+            premium: false,
+            premiumTime: 0,
+            
+            money: 0,
+            bank: 0,
+            atm: 0,
+            fullatm: 0,
+            chip: 0,
+            
+            health: 100,
+            maxHealth: 100,
+            energy: 100,
+            stamina: 100,
+            sleep: 100,
+            
+            potion: 0,
+            trash: 0,
+            wood: 0,
+            rock: 0,
+            string: 0,
+            iron: 0,
+            gold: 0,
+            emerald: 0,
+            diamond: 0,
+            
+            common: 0,
+            uncommon: 0,
+            mythic: 0,
+            legendary: 0,
+            
+            petfood: 0,
+            pet: 0,
+            umpan: 0,
+            
+            botol: 0,
+            kardus: 0,
+            kaleng: 0,
+            gelas: 0,
+            plastik: 0,
+            
+            gandum: 0,
+            minyak: 0,
+            garam: 0,
+            
+            apel: 0,
+            anggur: 0,
+            jeruk: 0,
+            mangga: 0,
+            pisang: 0,
+            
+            bibitapel: 0,
+            bibitanggur: 0,
+            bibitjeruk: 0,
+            bibitmangga: 0,
+            bibitpisang: 0,
+            
+            makanan: 0,
+            
+            ayam: 0,
+            babi: 0,
+            babihutan: 0,
+            banteng: 0,
+            buaya: 0,
+            gajah: 0,
+            harimau: 0,
+            kambing: 0,
+            kerbau: 0,
+            monyet: 0,
+            panda: 0,
+            sapi: 0,
+            
+            paus: 0,
+            kepiting: 0,
+            gurita: 0,
+            cumi: 0,
+            buntal: 0,
+            dory: 0,
+            lumba: 0,
+            lobster: 0,
+            hiu: 0,
+            udang: 0,
+            orca: 0,
+            
+            ikan: 0,
+            lele: 0,
+            nila: 0,
+            bawal: 0,
+            
+            steak: 0,
+            ayam_goreng: 0,
+            ayamgoreng: 0,
+            ayambakar: 0,
+            ribs: 0,
+            roti: 0,
+            udang_goreng: 0,
+            udangbakar: 0,
+            bacon: 0,
+            
+            ikanbakar: 0,
+            lelebakar: 0,
+            nilabakar: 0,
+            bawalbakar: 0,
+            kepitingbakar: 0,
+            pausbakar: 0,
+            babipanggang: 0,
+            oporayam: 0,
+            rendang: 0,
+            gulai: 0,
+            
+            aqua: 0,
+            clay: 0,
+            coal: 0,
+            
+            ojek: 0,
+            polisi: 0,
+            roket: 0,
+            rokets: 0,
+            taxy: 0,
+            
+            horse: 0,
+            horseexp: 0,
+            
+            cat: 0,
+            catexp: 0,
+            
+            dog: 0,
+            dogexp: 0,
+            
+            fox: 0,
+            foxexp: 0,
+            
+            robo: 0,
+            roboexp: 0,
+            
+            dragon: 0,
+            dragonexp: 0,
+            
+            lion: 0,
+            lionexp: 0,
+            
+            rhinoceros: 0,
+            rhinocerosexp: 0,
+            
+            centaur: 0,
+            centaurexp: 0,
+            
+            kyubi: 0,
+            kyubiexp: 0,
+            
+            griffin: 0,
+            griffinexp: 0,
+            
+            phonix: 0,
+            phonixexp: 0,
+            
+            wolf: 0,
+            wolfexp: 0,
+            
+            horselastfeed: 0,
+            catlastfeed: 0,
+            doglastfeed: 0,
+            foxlastfeed: 0,
+            robolastfeed: 0,
+            dragonlastfeed: 0,
+            lionlastfeed: 0,
+            rhinoceroslastfeed: 0,
+            centaurlastfeed: 0,
+            kyubilastfeed: 0,
+            griffinlastfeed: 0,
+            phonixlastfeed: 0,
+            wolflastfeed: 0,
+            
+            armor: 0,
+            armordurability: 0,
+            
+            sword: 0,
+            sworddurability: 0,
+            
+            pickaxe: 0,
+            pickaxedurability: 0,
+            
+            fishingrod: 0,
+            fishingroddurability: 0,
+            
+            robodurability: 0,
+            
+            lockBankCD: 0,
+            lasthackbank: 0,
+            
+            lastadventure: 0,
+            lastkill: 0,
+            lastmisi: 0,
+            lastdungeon: 0,
+            lastwar: 0,
+            lastsda: 0,
+            lastduel: 0,
+            lastmining: 0,
+            lasthunt: 0,
+            lastgift: 0,
+            lastberkebon: 0,
+            lastdagang: 0,
+            lasthourly: 0,
+            lastbansos: 0,
+            lastrampok: 0,
+            lastclaim: 0,
+            lastnebang: 0,
+            lastweekly: 0,
+            lastmonthly: 0,
+            
+            lastDailyQuest: 0,
+            lastHero: 0,
+            lastKerjaRPG: 0,
+            lastKoboy: 0,
+            lastNotified: 0,
+            lastcode: 0,
+            lastgrab: 0,
+            lastmaling: 0,
+            lastmulung: 0,
+            
+            bunuh: 0,
+            like: 0,
+            
+            subscribers: 0,
+            viewers: 0,
+            
+            ownerWelcome: false,
+            
+            youtube_account: '',
+            tiktok: '',
+            
+            senjata: 0,
+            sand: 0,
+            
+            dailyQuest: {},
+            
+            jailUntil: 0,
+            
+            racing: {
+            car: '',
+            track: '',
+            races: 0,
+            wins: 0,
+            losses: 0,
+            coins: 0,
+            recordTime: 0
+            },
+            
+            cafe: {
+            name: 'Kafe Pemula',
+            level: 1,
+            capacity: 10,
+            stock: 20,
+            maxStock: 20,
+            popularity: 0,
+            rating: 5,
+            revenue: 0,
+            upgradeCost: 50000,
+            menu: []
+            },
+            
+            pelabuhanLevel: 1,
+            pelabuhanMaxPenumpang: 10,
+            pelabuhanSaldo: 100,
+            pelabuhanPendapatanPerPenumpang: 5,
+            pelabuhanJumlahPenumpang: 0,
+            pelabuhanBiayaUpgrade: 50,
+            pelabuhanLastBermain: 0,
+            pelabuhanCooldown: 1,
+            
+            attributes: {},
+            attrs: {},
+            
+            count: 0,
+            last: 0,
+            
+            items: [],
+            
+            currentGame: null,
+            isPlaying: false,
+            
+            pasangan: '',
+            pacar: '',
+            jadian: false,
+            jadianTime: 0,
+            
+            rpg: {
+                hp: 100,
+                gold: 0,
+                skillCooldown: 0
+            }
             }
             for (let key in defaults) if (!(key in user)) user[key] = defaults[key]
 
@@ -123,7 +416,7 @@ export async function handler(chatUpdate) {
             const chatDefaults = {
                 isBanned: false, welcome: false, detect: false, sWelcome: '', sBye: '', sPromote: '', sDemote: '',
                 delete: false, 
-                antiLink: false, viewonce: false, antiToxic: false, simi: false, autogpt: false, autoSticker: false, premium: false, premiumTime: false, nsfw: false, menu: true, rpgs: false, expired: 0
+                antiLink: false, viewonce: false, antiToxic: false, simi: false, autogpt: false, autoSticker: false, premium: false, premiumTime: false, nsfw: false, menu: true, rpgs: true, expired: 0
             }
             for (let key in chatDefaults) if (!(key in chat)) chat[key] = chatDefaults[key]
 
@@ -146,10 +439,15 @@ export async function handler(chatUpdate) {
         if (opts['swonly'] && m.chat !== 'status@broadcast') return
         if (typeof m.text !== 'string') m.text = ''
 
-        const isROwner = [conn.decodeJid(global.conn.user.id), ...global.owner.map(([number]) => number)].map(v => v.replace(/[^0-9]/g, '') + '@s.whatsapp.net').includes(m.sender)
-        const isOwner = isROwner || m.fromMe
-        const isMods = isOwner || global.mods.map(v => String(v).replace(/[^0-9]/g, '') + '@s.whatsapp.net').includes(m.sender)
-        const isPrems = isROwner || global.db.data.users[m.sender].premiumTime > 0
+        let resolvedSender = m.sender
+if (m.sender.endsWith('@lid')) {
+  const resolved = await conn.findUserId(m.sender).catch(() => null)
+  if (resolved?.phoneNumber) resolvedSender = resolved.phoneNumber
+}
+const isROwner = [conn.decodeJid(global.conn.user.id), ...global.owner.map(([number]) => number)].map(v => v.replace(/[^0-9]/g, '') + '@s.whatsapp.net').includes(resolvedSender)
+const isOwner = isROwner || m.fromMe
+const isMods = isOwner || global.mods.map(v => v.replace(/[^0-9]/g, '') + '@s.whatsapp.net').includes(resolvedSender)
+const isPrems = isROwner || global.db.data.users[m.sender].premiumTime > 0
         
         if (!isOwner && !m.fromMe && opts['self']) return
         
@@ -164,39 +462,58 @@ export async function handler(chatUpdate) {
             }, time)
         }
 
-        if (m.isBaileys) return
-        if (global.db.data.users[m.sender]?.autolevelup) {
-            m.exp += Math.ceil(Math.random() * 5)
-        }
+if (m.isBaileys) return
 
-        // Group Metadata
-        const groupMetadata = m.isGroup ? await conn.groupMetadata(m.chat).catch(e => ({})) : {}
-        const participants = m.isGroup ? groupMetadata.participants : []
-        const useLid = groupMetadata.addressingMode === 'lid'
-        let groupUser = {}, bot = {}
+if (global.db.data.chats[m.chat]?.autolevelup) {
+    m.exp += Math.ceil(Math.random() * 10)
+}
 
-        if (m.isGroup) {
-            if (useLid) {
-                const senderLid = participants.find(p => p.jid === conn.decodeJid(m.sender))?.lid
-                const botLid = participants.find(p => p.jid === conn.decodeJid(conn.user.id))?.lid
-                groupUser = participants.find(p => p.lid === senderLid) || {}
-                bot = participants.find(p => p.lid === botLid) || {}
-            } else {
-                groupUser = participants.find(u => conn.decodeJid(u.id || u.jid) === conn.decodeJid(m.sender)) || {}
-                bot = participants.find(u => conn.decodeJid(u.id || u.jid) === conn.decodeJid(conn.user.id)) || {}
-            }
-        }
+        const groupMetadata = m.isGroup ? await conn.groupMetadata(m.chat).catch(() => ({})) : {}
+        const participants = m.isGroup ?(groupMetadata.participants || []) : []
+        
+let userIds = await conn.findUserId(m.sender).catch(() => ({}))
+let botIds = await conn.findUserId(conn.user.id).catch(() => ({}))
 
-        const isRAdmin = groupUser?.admin === 'superadmin'
-        const isAdmin = isRAdmin || groupUser?.admin === 'admin'
-        const isBotAdmin = bot?.admin === 'admin' || bot?.admin === 'superadmin'
+const idsUser = [
+  userIds?.phoneNumber,
+  userIds?.lid
+].filter(v => v && v !== 'id-not-found')
+
+const idsBot = [
+  botIds?.phoneNumber,
+  botIds?.lid
+].filter(v => v && v !== 'id-not-found')
+
+const groupUser = m.isGroup
+  ? participants.find(u => idsUser.includes(u.id))
+  : {}
+
+const bot = m.isGroup
+  ? participants.find(u => idsBot.includes(u.id))
+  : {}
+
+const isRAdmin = groupUser?.admin === 'superadmin'
+const isAdmin = isRAdmin || groupUser?.admin === 'admin'
+const isBotAdmin = ['admin', 'superadmin'].includes(bot?.admin)
+
         const ___dirname = path.join(path.dirname(fileURLToPath(import.meta.url)), './plugins')
 
         let user = global.db.data.users[m.sender]
-        
-        for (let name in global.plugins) {
-            let plugin = global.plugins[name]
-            if (!plugin || plugin.disabled) continue
+/*
+if (user && user.name && !user.registered) {
+    user.registered = true
+}
+*/
+
+for (let name in global.plugins) {
+    let plugin = global.plugins[name]
+    if (!plugin || plugin.disabled) continue
+
+    let chat = global.db.data.chats[m.chat]
+
+    if (chat?.isBanned) {
+        if (!['owner-unbanchat.js'].includes(name)) continue
+    }
             
             const __filename = join(___dirname, name)
             if (typeof plugin.all === 'function') {
@@ -207,7 +524,7 @@ export async function handler(chatUpdate) {
                 }
             }
 
-            if (!opts['restrict']) if (plugin.tags && plugin.tags.includes('admin')) continue
+            if (opts['restrict']) if (plugin.tags && plugin.tags.includes('admin')) continue
 
             const str2Regex = str => str.replace(/[|\\{}()[\]^$+*?.]/g, '\\$&')
             let _prefix = plugin.customPrefix ? plugin.customPrefix : conn.prefix ? conn.prefix : global.prefix
@@ -229,14 +546,22 @@ export async function handler(chatUpdate) {
 
             if (typeof plugin !== 'function') continue
             
-            let usedPrefix
-            if ((usedPrefix = (match[0] || '')[0])) {
-                let noPrefix = m.text.replace(usedPrefix, '')
-                let [command, ...args] = noPrefix.trim().split` `.filter(v => v)
-                args = args || []
-                let _args = noPrefix.trim().split` `.slice(1)
-                let text = _args.join` `
-                command = (command || '').toLowerCase()
+                    let usedPrefix
+        if ((usedPrefix = (match[0] || '')[0])) {
+            let noPrefix = m.text.replace(usedPrefix, '')
+            let [command, ...args] = noPrefix.trim().split` `.filter(v => v)
+        
+            args = args || []
+            let _args = noPrefix.trim().split` `.slice(1)
+            let text = _args.join` `
+        
+            if (m.mentionedJid?.length && /^@/.test(text)) {
+                try {
+                    text = await conn.getName(m.mentionedJid[0])
+                } catch {}
+            }
+        
+            command = (command || '').toLowerCase()
                 let fail = plugin.fail || global.dfail
 
                 let isAccept = plugin.command instanceof RegExp ? plugin.command.test(command) :
@@ -268,7 +593,7 @@ export async function handler(chatUpdate) {
 
                 m.isCommand = true
                 let xp = 'exp' in plugin ? parseInt(plugin.exp) : 17
-                if (xp > 0) m.exp += Math.max(1, Math.floor(xp * 0.5))
+                if (xp < 200 && user?.autolevelup) m.exp += xp
 
                 if (!isPrems && plugin.limit && user.limit < plugin.limit * 1) {
                     this.reply(m.chat, `[❗] Limit harian kamu telah habis`, m)
@@ -281,10 +606,13 @@ export async function handler(chatUpdate) {
                 }
 
                 let extra = {
-                    match, usedPrefix, noPrefix, _args, args, command, text, conn: this,
-                    participants, groupMetadata, user, bot, isROwner, isOwner, isRAdmin, isAdmin, isBotAdmin, isPrems, chatUpdate, __dirname: ___dirname, __filename
+    match, usedPrefix, noPrefix, _args, args, command, text, conn: this,
+    participants, groupMetadata, user, bot,
+    isROwner, isOwner, isRAdmin, isAdmin,
+    isBotAdmin, isPrems,
+    senderPN: m.senderPN,
+    chatUpdate, __dirname: ___dirname, __filename
                 }
-                let beforePluginExp = user.exp || 0
 
                 try {
                     await plugin.call(this, m, extra)
@@ -305,12 +633,6 @@ export async function handler(chatUpdate) {
                         }
                     }
                     if (m.limit) m.reply(+m.limit + ' Limit terpakai')
-                    if (isRpgPlugin(plugin, name)) {
-                        let gain = (user.exp || 0) - beforePluginExp
-                        if (gain > 0) {
-                            user.exp = beforePluginExp + Math.max(0, Math.floor(gain * RPG_EXP_SCALE))
-                        }
-                    }
                 }
                 break
             }
@@ -318,34 +640,28 @@ export async function handler(chatUpdate) {
     } catch (e) {
         console.error(e)
     } finally {
-        if (m.text) {
+            if (m.text) {
             const quequeIndex = this.msgqueque.indexOf(m.id || m.key.id)
             if (quequeIndex !== -1) this.msgqueque.splice(quequeIndex, 1)
         }
         
         let user = global.db.data.users[m.sender]
-        let expGain = m.exp || 0
-        if (m.plugin && m.plugin.startsWith('rpg')) expGain = Math.floor(expGain * RPG_EXP_SCALE)
-        let beforeLevel = user ? user.level : 0
-        if (user) {
-            user.exp += expGain
-            if (user.autolevelup) {
-                let leveled = setLevelFromExp(user, global.multiplier)
-                if (leveled) {
-                    user.role = getRoleByLevel(user.level)
-                    await this.reply(m.chat, `🎉 Selamat! Level kamu naik ke *${user.level}*! 🎊\n• Role baru: *${user.role}*`, m).catch(() => null)
-                }
-            }
+        
+        if (user && global.db.data.chats[m.chat]?.autolevelup) {
+            user.exp += (m.exp || 0)
         }
+        
         if (user && m.limit) user.limit -= (m.limit * 1)
+        
+        await global.db.write?.()
 
-        try {
-            if (!opts['noprint']) await (await import(`./lib/print.js`)).default(m, this)
-        } catch (e) {
-            console.log(e)
-        }
-        if (opts['autoread']) await conn.readMessages([m.key])
+    try {
+        if (!opts['noprint']) await (await import(`./lib/print.js`)).default(m, this)
+    } catch (e) {
+        console.log(e)
     }
+    if (opts['autoread']) await conn.readMessages([m.key])
+}
 }
 
 export async function participantsUpdate({ id, participants, action }) {
@@ -355,37 +671,106 @@ export async function participantsUpdate({ id, participants, action }) {
     let chat = global.db.data.chats[id]
     if (!chat || !chat.welcome) return
 
-    const groupMetadata = (this.chats[id] || {}).metadata || (await this.groupMetadata(id).catch(() => ({})))
-    let groupName = groupMetadata.subject || 'Group'
+    let groupMetadata = await this.groupMetadata(id).catch(() => null)
+    if (!groupMetadata || !groupMetadata.subject) {
+        groupMetadata = this.chats?.[id] || {}
+    }
+
+    let groupName = groupMetadata.subject || groupMetadata.name || id.split('@')[0]
     let memberCount = groupMetadata.participants?.length || 0
 
-    for (let user of participants) {
-        user = user.id || user
+    for (let userObj of participants) {
+        let user = typeof userObj === 'object'
+            ? (userObj.phoneNumber || userObj.id || userObj.lid || '')
+            : userObj
+
+        let ids = await this.findUserId(user).catch(() => null)
+
+        let displayName =
+            global.nameCache?.[ids?.lid] ||
+            global.nameCache?.[user] ||
+            global.nameCache?.[ids?.phoneNumber] ||
+            this.getName(user) ||
+            user.split('@')[0]
+
         let pp = 'https://i.ibb.co/1s8T3sY/48f7ce63c7aa.jpg'
-        try { pp = await this.profilePictureUrl(user, 'image') } catch {}
+        try {
+            pp = await this.profilePictureUrl(user, 'image')
+        } catch {}
 
-        let username = this.getName(user) || user.split('@')[0]
+        let text = ''
 
+        // ================= WELCOME =================
         if (action === 'add') {
-            let api = `https://api.siputzx.my.id/api/canvas/welcomev5?username=${encodeURIComponent(username)}&guildName=${encodeURIComponent(groupName)}&memberCount=${memberCount + 1}&avatar=${encodeURIComponent(pp)}&background=${encodeURIComponent(global.welcomeBg)}&quality=90`
-            let res = await fetch(api)
-            if (res.ok) {
-                let buffer = Buffer.from(await res.arrayBuffer())
-                await this.sendMessage(id, { image: buffer, caption: `Selamat datang @${user.split('@')[0]}`, mentions: [user] })
-            }
+            text = chat.sWelcome?.trim()
+                ? chat.sWelcome
+                : `👋 Halo ${displayName}!\n\nSelamat datang di *${groupName}* ✨`
         }
 
+        // ================= GOODBYE =================
         if (action === 'remove') {
-            let api = `https://api.siputzx.my.id/api/canvas/goodbyev5?username=${encodeURIComponent(username)}&guildName=${encodeURIComponent(groupName)}&memberCount=${memberCount}&avatar=${encodeURIComponent(pp)}&background=${encodeURIComponent(global.goodbyeBg)}&quality=90`
-            let res = await fetch(api)
-            if (res.ok) {
-                let buffer = Buffer.from(await res.arrayBuffer())
-                await this.sendMessage(id, { image: buffer, caption: `Sampai jumpa @${user.split('@')[0]}`, mentions: [user] })
+            text = chat.sBye?.trim()
+                ? chat.sBye
+                : `✨ Sayonara ${displayName}`
+        }
+
+        // ================= PROMOTE =================
+        if (action === 'promote') {
+            text = (chat.sPromote || this.spromote || '@user Sekarang jadi admin!')
+                .replace('@user', displayName)
+
+            await this.sendMessage(id, { text })
+            continue
+        }
+
+        // ================= DEMOTE =================
+        if (action === 'demote') {
+            text = (chat.sDemote || this.sdemote || '@user Sekarang bukan lagi admin!')
+                .replace('@user', displayName)
+
+            await this.sendMessage(id, { text })
+            continue
+        }
+
+        text = text
+            .replace('@user', displayName)
+            .replace('@subject', groupName)
+            .replace('@desc', groupMetadata.desc || '')
+
+        try {
+            const {
+                createWelcomeCanvas,
+                createGoodbyeCanvas
+            } = await import('./lib/welcomeCanvas.js')
+
+            let buf
+
+            if (action === 'add') {
+                buf = await createWelcomeCanvas({
+                    groupName,
+                    avatarUrl: pp,
+                    name: displayName,
+                    count: memberCount + 1
+                })
+            } else if (action === 'remove') {
+                buf = await createGoodbyeCanvas({
+                    groupName,
+                    avatarUrl: pp,
+                    name: displayName,
+                    count: memberCount
+                })
             }
+
+            await this.sendMessage(id, {
+                image: buf,
+                caption: text
+            })
+        } catch (e) {
+            console.log('WELCOME ERROR:', e)
+            await this.sendMessage(id, { text })
         }
     }
 }
-
 export async function groupsUpdate(groupsUpdate) {
     if (opts['self']) return
     for (const groupUpdate of groupsUpdate) {
@@ -393,14 +778,17 @@ export async function groupsUpdate(groupsUpdate) {
         if (!id) continue
         let chats = global.db.data.chats[id], text = ''
         if (!chats?.detect) continue
-        if (groupUpdate.desc) text = (chats.sDesc || '```Deskripsi diganti ke```\n@desc').replace('@desc', groupUpdate.desc)
-        if (groupUpdate.subject) text = (chats.sSubject || '```Judul diganti ke```\n@subject').replace('@subject', groupUpdate.subject)
-        if (groupUpdate.icon) text = (chats.sIcon || '```Icon grup diganti```')
-        if (groupUpdate.announce == true) text = '*Grup ditutup!*'
-        if (groupUpdate.announce == false) text = '*Grup dibuka!*'
-        
+        if (groupUpdate.desc) text = (chats.sDesc || this.sDesc || 'Deskripsi telah diubah menjadi \n@desc').replace('@desc', groupUpdate.desc)
+        if (groupUpdate.subject) text = (chats.sSubject || this.sSubject || 'Judul grup telah diubah menjadi \n@subject').replace('@subject', groupUpdate.subject)
+        if (groupUpdate.icon) text = (chats.sIcon || this.sIcon || 'Icon grup telah diubah!')
+        if (groupUpdate.revoke) text = (chats.sRevoke || this.sRevoke || 'Link group telah diubah ke \n@revoke').replace('@revoke', groupUpdate.revoke)
+        if (groupUpdate.announce == true) text = this.sAnnounceOn || 'Group telah di tutup!\nsekarang hanya admin yang dapat mengirim pesan.'
+        if (groupUpdate.announce == false) text = this.sAnnounceOff || 'Group telah di buka!\nsekarang semua peserta dapat mengirim pesan.'
+        if (groupUpdate.restrict == true) text = this.sRestrictOn || 'Edit Info Grup di ubah ke hanya admin!'
+        if (groupUpdate.restrict == false) text = this.sRestrictOff || 'Edit Info Grup di ubah ke semua peserta!'
+
         if (!text) continue
-        this.reply(id, text.trim()) 
+        this.reply(id, text.trim())
     }
 }
 
@@ -421,17 +809,16 @@ export async function deleteUpdate(message) {
 
 global.dfail = (type, m, conn) => {
     let msg = {
-        rowner: 'Khusus developer bot 🎧',
-        owner: 'Hanya untuk owner bot 🎸',
-        mods: 'Bagian moderator 🎯',
-        premium: 'Fitur ini untuk pengguna premium ✨',
-        group: 'Gunakan di dalam grup 👥',
-        private: 'Gunakan di chat pribadi 💬',
-        admin: 'Khusus admin grup 🛡️',
-        botAdmin: 'Bot perlu jadi admin dulu ⚙️',
-        unreg: 'Belum terdaftar. Ketik *.daftar* 📝',
-        restrict: 'Restrict belum diaktifkan ⚙️',
-        disable: 'Perintah ini sedang dimatikan 🚫',
+        rowner: '*ᴏɴʟʏ ᴅᴇᴠᴇʟᴏᴘᴇʀ* • ᴄᴏᴍᴍᴀɴᴅ ɪɴɪ ʜᴀɴʏᴀ ᴜɴᴛᴜᴋ ᴅᴇᴠᴇʟᴏᴘᴇʀ ʙᴏᴛ',
+        owner: '*ᴏɴʟʏ ᴏᴡɴᴇʀ* • ᴄᴏᴍᴍᴀɴᴅ ɪɴɪ ʜᴀɴʏᴀ ᴜɴᴛᴜᴋ ᴏᴡɴᴇʀ ʙᴏᴛ',
+        mods: '*ᴏɴʟʏ ᴍᴏᴅᴇʀᴀᴛᴏʀ* • ᴄᴏᴍᴍᴀɴᴅ ɪɴɪ ʜᴀɴʏᴀ ᴜɴᴛᴜᴋ ᴍᴏᴅᴇʀᴀᴛᴏʀ ʙᴏᴛ',
+        premium: '*ᴏɴʟʏ ᴘʀᴇᴍɪᴜᴍ* • ᴄᴏᴍᴍᴀɴᴅ ɪɴɪ ʜᴀɴʏᴀ ᴜɴᴛᴜᴋ ᴘʀᴇᴍɪᴜᴍ ᴜsᴇʀ',
+        group: '*ɢʀᴏᴜᴘ ᴄʜᴀᴛ* • ᴄᴏᴍᴍᴀɴᴅ ɪɴɪ ʜᴀɴʏᴀ ʙɪsᴀ ᴅɪᴘᴀᴋᴀɪ ᴅɪᴅᴀʟᴀᴍ ɢʀᴏᴜᴘ',
+        private: '*ᴘʀɪᴠᴀᴛᴇ ᴄʜᴀᴛ* • ᴄᴏᴍᴍᴀɴᴅ ɪɴɪ ʜᴀɴʏᴀ ʙɪsᴀ ᴅɪᴘᴀᴋᴀɪ ᴅɪᴘʀɪᴠᴀᴛᴇ ᴄʜᴀᴛ',
+        admin: '*ᴏɴʟʏ ᴀᴅᴍɪɴ* • ᴄᴏᴍᴍᴀɴᴅ ɪɴɪ ʜᴀɴʏᴀ ᴜɴᴛᴜᴋ ᴀᴅᴍɪɴ ɢʀᴏᴜᴘ',
+        botAdmin: '*ᴏɴʟʏ ʙᴏᴛ ᴀᴅᴍɪɴ* • ᴄᴏᴍᴍᴀɴᴅ ɪɴɪ ʜᴀɴʏᴀ ʙɪsᴀ ᴅɪɢᴜɴᴀᴋᴀɴ ᴋᴇᴛɪᴋᴀ ʙᴏᴛ ᴍᴇɴᴊᴀᴅɪ ᴀᴅᴍɪɴ',
+        unreg: '*ʏᴏᴜ ᴀʀᴇ ɴᴏᴛ ʀᴇɢɪsᴛᴇʀᴇᴅ ʏᴇᴛ* • ᴋᴇᴛɪᴋ  .daftar ᴜɴᴛᴜᴋ ʙɪsᴀ ᴍᴇɴɢɢᴜɴᴀᴋᴀɴ ғɪᴛᴜʀ ɪɴɪ', 
+        restrict: '*ʀᴇsᴛʀɪᴄᴛ* • ʀᴇsᴛʀɪᴄᴛ ʙᴇʟᴜᴍ ᴅɪɴʏᴀʟᴀᴋᴀɴ ᴅɪᴄʜᴀᴛ ɪɴɪ',
     }[type]
     if (msg) return conn.reply(m.chat, msg, m)
 }

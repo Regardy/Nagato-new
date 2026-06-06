@@ -38,9 +38,8 @@
   },
   "license": "GPL-3.0-or-later",
   "dependencies": {
-    "@adiwajshing/baileys": "npm:wileys",
-    "@adiwajshing/keyed-db": "github:adiwajshing/keyed-db",
     "@bochilteam/scraper": "^5.0.1",
+    "@itsliaaa/baileys": "latest",
     "@ibaraki-douji/pixivts": "^2.4.1",
     "@napi-rs/canvas": "^0.1.4",
     "@vitalets/google-translate-api": "^9.2.0",

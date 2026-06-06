@@ -1,4 +1,4 @@
-let { MessageType } = (await import('@adiwajshing/baileys')).default
+let { MessageType } = (await import('@itsliaaa/baileys')).default
 
 function pickRandom(list) {
   return list[Math.floor(Math.random() * list.length)]

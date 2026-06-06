@@ -1,4 +1,4 @@
-import { generateWAMessageFromContent, proto } from '@adiwajshing/baileys';
+import { generateWAMessageFromContent, proto } from '@itsliaaa/baileys';
 
 const handler = async (m, { conn, text }) => {
 

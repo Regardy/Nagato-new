@@ -1,77 +1,89 @@
 import yts from 'yt-search'
 
 let handler = async (m, { conn, text, usedPrefix, command }) => {
-  if (!text) return conn.reply(
-    m.chat,
-    `🚩 Contoh penggunaan: ${usedPrefix + command} everything u are`,
-    m,
-    { quoted: global.fkontak }
-  )
-
-  await m.react('🕒')
+  if (!text) {
+    return m.reply(`Contoh:\n${usedPrefix + command} judul lagu`)
+  }
 
   try {
     let search = await yts(text)
     let videos = search.videos
-    if (!Array.isArray(videos) || videos.length === 0) 
-      return conn.reply(
-        m.chat,
-        `🍰 Maaf, tidak dapat menemukan lagu dengan kata "${text}"`,
-        m,
-        { quoted: global.fkontak }
-      )
+
+    if (!videos.length) {
+      return m.reply('Tidak ditemukan')
+    }
 
     let video = videos[0]
 
-    let title = video.title || '-'
-    let duration = video.timestamp || '-'
-    let views = video.views ? formatNumber(video.views) : '-'
-    let channel = video.author?.name || '-'
-    let verified = video.author?.verified ? ' 🥇' : ''
-    let uploaded = video.ago || '-'
-    let thumbnail = video.thumbnail || ''
+    let caption = `
+「 Play Music 」
 
-    let detail = `
-🍙 *Judul: ${title}*
-🍜 *Durasi: ${duration}*
-🍡 *Views: ${views}*
-🍰 *Channel: ${channel}${verified}*
-🍵 *Upload: ${uploaded}*
+🍓 ${video.title}
+🧃 ${video.timestamp || '-'} • ${video.seconds}s
+🍰 ${formatNumber(video.views)} views
+🍡 ${video.author.name}${video.author.verified ? ' ✓' : ''}
+🗓️ ${video.ago || '-'}
+
+▬▬▬▬▬▬▬▬▬▬
+
+pilih yaa 🍹♡
 `.trim()
 
-    let buttons = [
-      { buttonId: `.yta ${video.url}`, buttonText: { displayText: '🎵 Audio' }, type: 1 },
-      { buttonId: `.ytmp4 ${video.url}`, buttonText: { displayText: '🎬 Video' }, type: 1 }
-    ]
+    await conn.sendMessage(m.chat, {
+      image: { url: video.thumbnail },
 
-    await conn.sendMessage(
-      m.chat,
-      {
-        image: { url: thumbnail },
-        caption: detail,
-        buttons: buttons,
-        headerType: 4
-      },
-      { quoted: global.fkontak }
-    )
+      caption,
+
+      footer: 'Nagato (長門)',
+
+      optionText: '🍹 PILIH',
+      optionTitle: '🍓 SELECT',
+
+      nativeFlow: [
+        {
+          text: '🍹 PILIH FORMAT',
+          sections: [
+            {
+              title: '🍓 LIST',
+              rows: [
+                {
+                  title: '🍹 MUSIK',
+                  description: '🍓 Audio MP3',
+                  id: `.ytmp3 ${video.url}`
+                },
+                {
+                  title: '🥤 VIDEO',
+                  description: '🍉 Video MP4',
+                  id: `.ytmp4 ${video.url}`
+                },
+                {
+                  title: '🧃 LIRIK',
+                  description: '🍒 Lyrics lagu',
+                  id: `.lyrics ${video.title}`
+                }
+              ]
+            }
+          ]
+        }
+      ]
+
+    }, { quoted: m })
 
   } catch (e) {
     console.error(e)
-    conn.reply(m.chat, '🍰 Terjadi kesalahan saat memproses.', m, { quoted: global.fkontak })
+    m.reply('Error bang')
   }
 }
 
 handler.help = ['play']
 handler.tags = ['downloader']
 handler.command = /^(play)$/i
-handler.limit = false
-handler.register = false
 
 export default handler
 
-function formatNumber(num) {
-  if (num >= 1000000000) return (num / 1000000000).toFixed(1).replace(/\.0$/, '') + 'B'
-  if (num >= 1000000) return (num / 1000000).toFixed(1).replace(/\.0$/, '') + 'M'
-  if (num >= 1000) return (num / 1000).toFixed(1).replace(/\.0$/, '') + 'K'
+function formatNumber(num = 0) {
+  if (num >= 1e9) return (num / 1e9).toFixed(1) + 'B'
+  if (num >= 1e6) return (num / 1e6).toFixed(1) + 'M'
+  if (num >= 1e3) return (num / 1e3).toFixed(1) + 'K'
   return num.toString()
 }
