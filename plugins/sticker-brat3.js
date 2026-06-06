@@ -1,5 +1,5 @@
 import { createCanvas } from 'canvas';
-import Jimp from 'jimp';
+import * as Jimp from 'jimp';;
 import { Sticker } from 'wa-sticker-formatter';
 
 async function BratGenerator(teks) {

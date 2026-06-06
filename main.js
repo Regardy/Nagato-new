@@ -1,421 +1,832 @@
-process.env['NODE_TLS_REJECT_UNAUTHORIZED'] = '1';
+import { smsg } from './lib/simple.js'
+import { format } from 'util'
+import { fileURLToPath } from 'url'
+import path, { join } from 'path'
+import { unwatchFile, watchFile } from 'fs'
+import chalk from 'chalk'
+import fetch from 'node-fetch'
 
-import './config.js';
-import path, { join } from 'path';
-import { platform } from 'process';
-import { fileURLToPath, pathToFileURL } from 'url';
-import { createRequire } from 'module';
-import { readdirSync, statSync, unlinkSync, existsSync, readFileSync, watch } from 'fs';
-import yargs from 'yargs/yargs';
-import { hideBin } from 'yargs/helpers';
-import { spawn } from 'child_process';
-import _ from 'lodash';
-import syntaxError from 'syntax-error';
-import chalk from 'chalk';
-import { tmpdir } from 'os';
-import readline from 'readline';
-import { format } from 'util';
-import pino from 'pino';
-import ws from 'ws';
-import {
-    useMultiFileAuthState,
-    DisconnectReason,
-    fetchLatestBaileysVersion,
-    makeInMemoryStore,
-    makeCacheableSignalKeyStore,
-    Browsers
-} from '@itsliaaa/baileys';
-import { Low, JSONFile } from 'lowdb';
-import { makeWASocket, protoType, serialize } from './lib/simple.js';
-import cloudDBAdapter from './lib/cloudDBAdapter.js';
-import { mongoDB, mongoDBV2 } from './lib/mongoDB.js';
+/**
+ * @type {import('@adiwajshing/baileys')}
+ */
+const { proto } = (await import('@itsliaaa/baileys')).default
+const isNumber = x => typeof x === 'number' && !isNaN(x)
+const delay = ms => isNumber(ms) && new Promise(resolve => setTimeout(resolve, ms))
 
-const { chain } = _;
-const PORT = process.env.PORT || process.env.SERVER_PORT || 3000;
+export async function handler(chatUpdate) {
+    this.msgqueque = this.msgqueque || []
+    if (!chatUpdate) return
+    this.pushMessage(chatUpdate.messages).catch(console.error)
+    
+    let m = chatUpdate.messages[chatUpdate.messages.length - 1]
+    if (!m) return
+    
+    const conn = this
+    
+    if (global.db.data == null) await global.loadDatabase()
+    
+    try {
+    m = smsg(this, m) || m
+    if (!m) return
 
-// Setup global utilities
-process.env.NODE_TLS_REJECT_UNAUTHORIZED = '1';
-protoType();
-serialize();
+    m.exp = 0
+    m.limit = false
 
-global.__filename = function filename(fileUrl = import.meta.url, isNotWindows = platform !== 'win32') {
-    return isNotWindows 
-        ? (/file:\/\/\//.test(fileUrl) ? fileURLToPath(fileUrl) : fileUrl) 
-        : pathToFileURL(fileUrl).toString();
-};
+m.senderPN = m.sender
 
-global.__dirname = function dirname(fileUrl) {
-    return path.dirname(global.__filename(fileUrl, true));
-};
-
-global.require = function require(fileUrl = import.meta.url) {
-    return createRequire(fileUrl);
-};
-
-global.API = (name, path = '/', query = {}, apikeyname) => {
-    const baseUrl = name in global.APIs ? global.APIs[name] : name;
-    const queryString = (query || apikeyname) 
-        ? '?' + new URLSearchParams({ ...query, ...(apikeyname ? { [apikeyname]: global.APIKeys[name in global.APIs ? global.APIs[name] : name] } : {}) }) 
-        : '';
-    return baseUrl + path + queryString;
-};
-
-global.timestamp = { start: new Date() };
-
-const __dirname = global.__dirname(import.meta.url);
-
-global.opts = new Object(yargs(hideBin(process.argv)).exitProcess(false).parse());
-global.prefix = new RegExp('^[' + (opts.prefix || 'xzXZ/i!#$%+£¢€¥^°=¶∆×÷π√•|~_&').replace(/[|\\{}()[\]^$+*?.\-\^]/g, '\\$&') + ']');
-
-// Database Initialization
-global.db = new Low(
-    /https?:\/\//.test(opts.db || '') 
-        ? new cloudDBAdapter(opts.db) 
-        : /mongodb(\+srv)?:\/\//i.test(opts.db) 
-            ? opts.v2 ? new mongoDBV2(opts.db) : new mongoDB(opts.db) 
-            : new JSONFile((opts._[0] ? opts._[0] + '_' : '') + 'database.json')
-);
-global.DATABASE = global.db;
-
-global.loadDatabase = async function loadDatabase() {
-    if (db.READ) {
-        return new Promise(resolve => setInterval(function () {
-            if (!db.READ) {
-                clearInterval(this);
-                resolve(db.data == null ? global.loadDatabase() : db.data);
-            }
-        }, 1000));
+if (m.sender?.endsWith('@lid')) {
+    const resolved = await conn.findUserId(m.sender).catch(() => null)
+    if (resolved?.phoneNumber) {
+        m.senderPN = resolved.phoneNumber
     }
-    if (db.data !== null) return;
-    db.READ = true;
-    await db.read().catch(console.error);
-    db.READ = null;
-    db.data = {
-        users: {},
-        chats: {},
-        stats: {},
-        msgs: {},
-        sticker: {},
-        settings: {},
-        ...(db.data || {})
-    };
-    global.db.chain = chain(db.data);
-};
-loadDatabase();
+}
 
-// Terminal Input Setup
-const rl = readline.createInterface({
-    input: process.stdin,
-    output: process.stdout
-});
+m.mentionedJidPN = []
 
-const question = (text) => new Promise((resolve) => rl.question(text, resolve));
+if (Array.isArray(m.mentionedJid)) {
+    m.mentionedJidPN = await Promise.all(
+        m.mentionedJid.map(async jid => {
+            if (!jid?.endsWith('@lid')) return jid
 
-// Baileys Connection Setup
-const { version, isLatest } = await fetchLatestBaileysVersion();
-const { state, saveCreds } = await useMultiFileAuthState('sessions');
-const store = makeInMemoryStore({ logger: pino({ level: 'silent' }) });
+            const resolved = await conn.findUserId(jid).catch(() => null)
+            return resolved?.phoneNumber || jid
+        })
+    )
+}
 
-const connectionOptions = {
-    version,
-    logger: pino({ level: 'fatal' }),
-    printQRInTerminal: false,
-    browser: Browsers.ubuntu('Chrome'),
-    auth: {
-        creds: state.creds,
-        keys: makeCacheableSignalKeyStore(state.keys, pino().child({ level: 'silent', stream: 'store' }))
-    },
-    getMessage: async (key) => {
-        const msg = await store.loadMessage(key.remoteJid, key.id);
-        return msg?.message || undefined;
-    },
-    generateHighQualityLinkPreview: true,
-    patchMessageBeforeSending: (message) => {
-        const isViewOnce = !!(message.buttonsMessage || message.templateMessage || message.listMessage);
-        if (isViewOnce) {
-            message = {
-                viewOnceMessage: {
-                    message: {
-                        messageContextInfo: {
-                            deviceListMetadataVersion: 2,
-                            deviceListMetadata: {}
-                        },
-                        ...message
+m.quotedSenderPN = m.quoted?.sender || null
+
+if (m.quoted?.sender?.endsWith('@lid')) {
+    const resolved = await conn.findUserId(m.quoted.sender).catch(() => null)
+
+    if (resolved?.phoneNumber) {
+        m.quotedSenderPN = resolved.phoneNumber
+    }
+}
+        // Cache pushName untuk welcome/goodbye
+        if (m.pushName && m.sender) {
+            if (!global.nameCache) global.nameCache = {}
+            global.nameCache[m.sender] = m.pushName
+        }
+
+        // Detect group icon change (stub type 22 = GROUP_CHANGE_ICON)
+        if (m.messageStubType === 22 && m.chat?.endsWith('@g.us')) {
+            let chats = global.db.data.chats?.[m.chat]
+            if (chats?.detect) {
+                await this.sendMessage(m.chat, { text: chats.sIcon || '```Icon grup diganti```' }).catch(console.error)
+            }
+        }
+
+        // auto typing 
+        if (global.autotyping && typeof this.sendPresenceUpdate === 'function') {
+            this.sendPresenceUpdate('composing', m.chat).catch(console.error)
+        }
+        if (global.autorecording && typeof this.sendPresenceUpdate === 'function') {
+            this.sendPresenceUpdate('recording', m.chat).catch(console.error)
+        }
+
+        try {
+            // USER DATABASE INIT
+            if (typeof global.db.data.users[m.sender] !== 'object')
+                global.db.data.users[m.sender] = {}
+            
+            let user = global.db.data.users[m.sender]
+            const defaults = {
+            registered: false,
+            name: m.name || '',
+            nama: '',
+            username: '',
+            age: -1,
+            regTime: -1,
+            
+            level: 0,
+            exp: 0,
+            totalexp: 0,
+            limit: 100,
+            freelimit: 0,
+            warn: 0,
+            warned: 0,
+            
+            afk: -1,
+            afkReason: '',
+            
+            banned: false,
+            banReason: '',
+            role: 'Free user',
+            autolevelup: false,
+            
+            premium: false,
+            premiumTime: 0,
+            
+            money: 0,
+            bank: 0,
+            atm: 0,
+            fullatm: 0,
+            chip: 0,
+            
+            health: 100,
+            maxHealth: 100,
+            energy: 100,
+            stamina: 100,
+            sleep: 100,
+            
+            potion: 0,
+            trash: 0,
+            wood: 0,
+            rock: 0,
+            string: 0,
+            iron: 0,
+            gold: 0,
+            emerald: 0,
+            diamond: 0,
+            
+            common: 0,
+            uncommon: 0,
+            mythic: 0,
+            legendary: 0,
+            
+            petfood: 0,
+            pet: 0,
+            umpan: 0,
+            
+            botol: 0,
+            kardus: 0,
+            kaleng: 0,
+            gelas: 0,
+            plastik: 0,
+            
+            gandum: 0,
+            minyak: 0,
+            garam: 0,
+            
+            apel: 0,
+            anggur: 0,
+            jeruk: 0,
+            mangga: 0,
+            pisang: 0,
+            
+            bibitapel: 0,
+            bibitanggur: 0,
+            bibitjeruk: 0,
+            bibitmangga: 0,
+            bibitpisang: 0,
+            
+            makanan: 0,
+            
+            ayam: 0,
+            babi: 0,
+            babihutan: 0,
+            banteng: 0,
+            buaya: 0,
+            gajah: 0,
+            harimau: 0,
+            kambing: 0,
+            kerbau: 0,
+            monyet: 0,
+            panda: 0,
+            sapi: 0,
+            
+            paus: 0,
+            kepiting: 0,
+            gurita: 0,
+            cumi: 0,
+            buntal: 0,
+            dory: 0,
+            lumba: 0,
+            lobster: 0,
+            hiu: 0,
+            udang: 0,
+            orca: 0,
+            
+            ikan: 0,
+            lele: 0,
+            nila: 0,
+            bawal: 0,
+            
+            steak: 0,
+            ayam_goreng: 0,
+            ayamgoreng: 0,
+            ayambakar: 0,
+            ribs: 0,
+            roti: 0,
+            udang_goreng: 0,
+            udangbakar: 0,
+            bacon: 0,
+            
+            ikanbakar: 0,
+            lelebakar: 0,
+            nilabakar: 0,
+            bawalbakar: 0,
+            kepitingbakar: 0,
+            pausbakar: 0,
+            babipanggang: 0,
+            oporayam: 0,
+            rendang: 0,
+            gulai: 0,
+            
+            aqua: 0,
+            clay: 0,
+            coal: 0,
+            
+            ojek: 0,
+            polisi: 0,
+            roket: 0,
+            rokets: 0,
+            taxy: 0,
+            
+            horse: 0,
+            horseexp: 0,
+            
+            cat: 0,
+            catexp: 0,
+            
+            dog: 0,
+            dogexp: 0,
+            
+            fox: 0,
+            foxexp: 0,
+            
+            robo: 0,
+            roboexp: 0,
+            
+            dragon: 0,
+            dragonexp: 0,
+            
+            lion: 0,
+            lionexp: 0,
+            
+            rhinoceros: 0,
+            rhinocerosexp: 0,
+            
+            centaur: 0,
+            centaurexp: 0,
+            
+            kyubi: 0,
+            kyubiexp: 0,
+            
+            griffin: 0,
+            griffinexp: 0,
+            
+            phonix: 0,
+            phonixexp: 0,
+            
+            wolf: 0,
+            wolfexp: 0,
+            
+            horselastfeed: 0,
+            catlastfeed: 0,
+            doglastfeed: 0,
+            foxlastfeed: 0,
+            robolastfeed: 0,
+            dragonlastfeed: 0,
+            lionlastfeed: 0,
+            rhinoceroslastfeed: 0,
+            centaurlastfeed: 0,
+            kyubilastfeed: 0,
+            griffinlastfeed: 0,
+            phonixlastfeed: 0,
+            wolflastfeed: 0,
+            
+            armor: 0,
+            armordurability: 0,
+            
+            sword: 0,
+            sworddurability: 0,
+            
+            pickaxe: 0,
+            pickaxedurability: 0,
+            
+            fishingrod: 0,
+            fishingroddurability: 0,
+            
+            robodurability: 0,
+            
+            lockBankCD: 0,
+            lasthackbank: 0,
+            
+            lastadventure: 0,
+            lastkill: 0,
+            lastmisi: 0,
+            lastdungeon: 0,
+            lastwar: 0,
+            lastsda: 0,
+            lastduel: 0,
+            lastmining: 0,
+            lasthunt: 0,
+            lastgift: 0,
+            lastberkebon: 0,
+            lastdagang: 0,
+            lasthourly: 0,
+            lastbansos: 0,
+            lastrampok: 0,
+            lastclaim: 0,
+            lastnebang: 0,
+            lastweekly: 0,
+            lastmonthly: 0,
+            
+            lastDailyQuest: 0,
+            lastHero: 0,
+            lastKerjaRPG: 0,
+            lastKoboy: 0,
+            lastNotified: 0,
+            lastcode: 0,
+            lastgrab: 0,
+            lastmaling: 0,
+            lastmulung: 0,
+            
+            bunuh: 0,
+            like: 0,
+            
+            subscribers: 0,
+            viewers: 0,
+            
+            ownerWelcome: false,
+            
+            youtube_account: '',
+            tiktok: '',
+            
+            senjata: 0,
+            sand: 0,
+            
+            dailyQuest: {},
+            
+            jailUntil: 0,
+            
+            racing: {
+            car: '',
+            track: '',
+            races: 0,
+            wins: 0,
+            losses: 0,
+            coins: 0,
+            recordTime: 0
+            },
+            
+            cafe: {
+            name: 'Kafe Pemula',
+            level: 1,
+            capacity: 10,
+            stock: 20,
+            maxStock: 20,
+            popularity: 0,
+            rating: 5,
+            revenue: 0,
+            upgradeCost: 50000,
+            menu: []
+            },
+            
+            pelabuhanLevel: 1,
+            pelabuhanMaxPenumpang: 10,
+            pelabuhanSaldo: 100,
+            pelabuhanPendapatanPerPenumpang: 5,
+            pelabuhanJumlahPenumpang: 0,
+            pelabuhanBiayaUpgrade: 50,
+            pelabuhanLastBermain: 0,
+            pelabuhanCooldown: 1,
+            
+            attributes: {},
+            attrs: {},
+            
+            count: 0,
+            last: 0,
+            
+            items: [],
+            
+            currentGame: null,
+            isPlaying: false,
+            
+            pasangan: '',
+            pacar: '',
+            jadian: false,
+            jadianTime: 0,
+            
+            rpg: {
+                hp: 100,
+                gold: 0,
+                skillCooldown: 0
+            }
+            }
+            for (let key in defaults) if (!(key in user)) user[key] = defaults[key]
+
+            // CHAT DATABASE INIT
+            if (typeof global.db.data.chats[m.chat] !== 'object')
+                global.db.data.chats[m.chat] = {}
+            
+            let chat = global.db.data.chats[m.chat]
+            const chatDefaults = {
+                isBanned: false, welcome: false, detect: false, sWelcome: '', sBye: '', sPromote: '', sDemote: '',
+                delete: false, 
+                antiLink: false, viewonce: false, antiToxic: false, simi: false, autogpt: false, autoSticker: false, premium: false, premiumTime: false, nsfw: false, menu: true, rpgs: true, expired: 0
+            }
+            for (let key in chatDefaults) if (!(key in chat)) chat[key] = chatDefaults[key]
+
+            // SETTINGS INIT
+            if (typeof global.db.data.settings[this.user.jid] !== 'object')
+                global.db.data.settings[this.user.jid] = {}
+            
+            let settings = global.db.data.settings[this.user.jid]
+            const settingDefaults = { self: false, autoread: false, anticall: true, restartDB: 0, restrict: false }
+            for (let key in settingDefaults) if (!(key in settings)) settings[key] = settingDefaults[key]
+            
+        } catch (e) {
+            console.error('INIT ERROR:', e)
+        }
+
+        // Options Check
+        if (opts['nyimak']) return
+        if (opts['pconly'] && m.chat.endsWith('g.us')) return
+        if (opts['gconly'] && !m.chat.endsWith('g.us')) return
+        if (opts['swonly'] && m.chat !== 'status@broadcast') return
+        if (typeof m.text !== 'string') m.text = ''
+
+        let resolvedSender = m.sender
+if (m.sender.endsWith('@lid')) {
+  const resolved = await conn.findUserId(m.sender).catch(() => null)
+  if (resolved?.phoneNumber) resolvedSender = resolved.phoneNumber
+}
+// Membongkar array dimensi owner dan mods secara presisi ([number])
+const isROwner = [conn.decodeJid(global.conn.user.id), ...global.owner.map(([number]) => number)].map(v => (v ? String(v) : '').replace(/[^0-9]/g, '') + '@s.whatsapp.net').includes(resolvedSender)
+const isOwner = isROwner || m.fromMe
+const isMods = isOwner || global.mods.map(([number]) => number).map(v => (v ? String(v) : '').replace(/[^0-9]/g, '') + '@s.whatsapp.net').includes(resolvedSender)
+const isPrems = isROwner || global.db.data.users[m.sender].premiumTime > 0
+        
+        if (!isOwner && !m.fromMe && opts['self']) return
+        
+        // Message Queue
+        if (m.text && !(isMods || isPrems)) {
+            let queque = this.msgqueque, time = 1000 * 5
+            const previousID = queque[queque.length - 1]
+            queque.push(m.id || m.key.id)
+            let intervalID = setInterval(async function () {
+                if (queque.indexOf(previousID) === -1) clearInterval(intervalID)
+                await delay(time)
+            }, time)
+        }
+
+if (m.isBaileys) return
+
+if (global.db.data.chats[m.chat]?.autolevelup) {
+    m.exp += Math.ceil(Math.random() * 10)
+}
+
+        const groupMetadata = m.isGroup ? await conn.groupMetadata(m.chat).catch(() => ({})) : {}
+        const participants = m.isGroup ?(groupMetadata.participants || []) : []
+        
+let userIds = await conn.findUserId(m.sender).catch(() => ({}))
+let botIds = await conn.findUserId(conn.user.id).catch(() => ({}))
+
+const idsUser = [
+  userIds?.phoneNumber,
+  userIds?.lid
+].filter(v => v && v !== 'id-not-found')
+
+const idsBot = [
+  botIds?.phoneNumber,
+  botIds?.lid
+].filter(v => v && v !== 'id-not-found')
+
+const groupUser = m.isGroup
+  ? participants.find(u => idsUser.includes(u.id))
+  : {}
+
+const bot = m.isGroup
+  ? participants.find(u => idsBot.includes(u.id))
+  : {}
+
+const isRAdmin = groupUser?.admin === 'superadmin'
+const isAdmin = isRAdmin || groupUser?.admin === 'admin'
+const isBotAdmin = ['admin', 'superadmin'].includes(bot?.admin)
+
+        const ___dirname = path.join(path.dirname(fileURLToPath(import.meta.url)), './plugins')
+
+        let user = global.db.data.users[m.sender]
+/*
+if (user && user.name && !user.registered) {
+    user.registered = true
+}
+*/
+
+for (let name in global.plugins) {
+    let plugin = global.plugins[name]
+    if (!plugin || plugin.disabled) continue
+
+    let chat = global.db.data.chats[m.chat]
+
+    if (chat?.isBanned) {
+        if (!['owner-unbanchat.js'].includes(name)) continue
+    }
+            
+            const __filename = join(___dirname, name)
+            if (typeof plugin.all === 'function') {
+                try {
+                    await plugin.all.call(this, m, { chatUpdate, __dirname: ___dirname, __filename })
+                } catch (e) {
+                    console.error(e)
+                }
+            }
+
+            if (opts['restrict']) if (plugin.tags && plugin.tags.includes('admin')) continue
+
+            const str2Regex = str => str.replace(/[|\\{}()[\]^$+*?.]/g, '\\$&')
+            let _prefix = plugin.customPrefix ? plugin.customPrefix : conn.prefix ? conn.prefix : global.prefix
+            let match = (_prefix instanceof RegExp ? [[_prefix.exec(m.text), _prefix]] :
+                Array.isArray(_prefix) ? _prefix.map(p => {
+                    let re = p instanceof RegExp ? p : new RegExp(str2Regex(p))
+                    return [re.exec(m.text), re]
+                }) :
+                typeof _prefix === 'string' ? [[new RegExp(str2Regex(_prefix)).exec(m.text), new RegExp(str2Regex(_prefix))]] :
+                [[[], new RegExp]]
+            ).find(p => p[1])
+
+            if (typeof plugin.before === 'function') {
+                if (await plugin.before.call(this, m, {
+                    match, conn: this, participants, groupMetadata, user, bot,
+                    isROwner, isOwner, isRAdmin, isAdmin, isBotAdmin, isPrems, chatUpdate, __dirname: ___dirname, __filename
+                })) continue
+            }
+
+            if (typeof plugin !== 'function') continue
+            
+                    let usedPrefix
+        if ((usedPrefix = (match[0] || '')[0])) {
+            let noPrefix = m.text.replace(usedPrefix, '')
+            let [command, ...args] = noPrefix.trim().split` `.filter(v => v)
+        
+            args = args || []
+            let _args = noPrefix.trim().split` `.slice(1)
+            let text = _args.join` `
+        
+            if (m.mentionedJid?.length && /^@/.test(text)) {
+                try {
+                    text = await conn.getName(m.mentionedJid[0])
+                } catch {}
+            }
+        
+            command = (command || '').toLowerCase()
+                let fail = plugin.fail || global.dfail
+
+                let isAccept = plugin.command instanceof RegExp ? plugin.command.test(command) :
+                    Array.isArray(plugin.command) ? plugin.command.some(cmd => cmd instanceof RegExp ? cmd.test(command) : cmd === command) :
+                    typeof plugin.command === 'string' ? plugin.command === command : false
+
+                if (!isAccept) continue
+                
+                m.plugin = name
+                let chat = global.db.data.chats[m.chat]
+                
+                if (plugin.rpg && m.isGroup && !chat?.rpgs) {
+                    m.reply('🎮 Mode RPG di grup ini belum aktif\n\nKetik:\n.enable rpg')
+                    continue
+                }
+
+                if (chat?.isBanned && !isOwner) return 
+                if (user?.banned && !isOwner) return
+
+                if (plugin.rowner && !isROwner) { fail('rowner', m, this); continue }
+                if (plugin.owner && !isOwner) { fail('owner', m, this); continue }
+                if (plugin.mods && !isMods) { fail('mods', m, this); continue }
+                if (plugin.premium && !isPrems) { fail('premium', m, this); continue }
+                if (plugin.group && !m.isGroup) { fail('group', m, this); continue }
+                if (plugin.botAdmin && !isBotAdmin) { fail('botAdmin', m, this); continue }
+                if (plugin.admin && !isAdmin) { fail('admin', m, this); continue }
+                if (plugin.private && m.isGroup) { fail('private', m, this); continue }
+                if (plugin.register && !user.registered) { fail('unreg', m, this); continue }
+
+                m.isCommand = true
+                let xp = 'exp' in plugin ? parseInt(plugin.exp) : 17
+                if (xp < 200 && user?.autolevelup) m.exp += xp
+
+                if (!isPrems && plugin.limit && user.limit < plugin.limit * 1) {
+                    this.reply(m.chat, `[❗] Limit harian kamu telah habis`, m)
+                    continue 
+                }
+                
+                if (plugin.level > user.level) {
+                    this.reply(m.chat, `[💬] Diperlukan level ${plugin.level} untuk perintah ini\n*Level mu:* ${user.level} 📊`, m)
+                    continue 
+                }
+
+                let extra = {
+    match, usedPrefix, noPrefix, _args, args, command, text, conn: this,
+    participants, groupMetadata, user, bot,
+    isROwner, isOwner, isRAdmin, isAdmin,
+    isBotAdmin, isPrems,
+    senderPN: m.senderPN,
+    chatUpdate, __dirname: ___dirname, __filename
+                }
+
+                try {
+                    await plugin.call(this, m, extra)
+                    if (!isPrems) m.limit = m.limit || plugin.limit || false
+                } catch (e) {
+                    m.error = e
+                    console.error(e)
+                    if (e) {
+                        let text = format(e)
+                        m.reply(`*Error:* ${text}`)
                     }
+                } finally {
+                    if (typeof plugin.after === 'function') {
+                        try {
+                            await plugin.after.call(this, m, extra)
+                        } catch (e) {
+                            console.error(e)
+                        }
+                    }
+                    if (m.limit) m.reply(+m.limit + ' Limit terpakai')
                 }
-            };
-        }
-        return message;
-    },
-    connectTimeoutMs: 60000,
-    defaultQueryTimeoutMs: 0,
-    syncFullHistory: false,
-    markOnlineOnConnect: true,
-    keepAliveIntervalMs: 10000,
-    shouldIgnoreJid: (jid) => typeof jid === 'string' && jid.endsWith('@newsletter'),
-    transactionOpts: { maxCommitRetries: 3, delayBetweenTriesMs: 100 },
-    appStateMacVerification: { patch: true, snapshot: true }
-};
-
-global.conn = makeWASocket(connectionOptions);
-store.bind(global.conn.ev);
-conn.isInit = false;
-
-// Pairing Code Logic
-if (!conn.authState.creds.registered) {
-    let phoneNumber = (global.pairing || global.number || '').replace(/[^0-9]/g, '');
-    if (!phoneNumber) {
-        console.log(chalk.black.bgBeta('Masukkan nomor telepon di config terlebih dahulu!'));
-        console.log(chalk.red('Contoh: global.pairing = "628xxx"'));
-    } else {
-        console.log(chalk.black.bgWhite('Menghubungkan menggunakan kode pairing ke nomor: ' + phoneNumber + ' '));
-        setTimeout(async () => {
-            try {
-                let code = await conn.getPairingCode(phoneNumber);
-                code = code?.match(/.{1,4}/g)?.join('-') || code;
-                console.log(chalk.black.bgGreen('Kode Pairing Anda: '), chalk.black.bgWhite(code));
-            } catch (error) {
-                console.log(chalk.red('Gagal mendapatkan kode pairing: '), error);
+                break
             }
-        }, 3500);
-    }
-}
-
-// Reset Limit Database Automatic (Setiap 24 Jam)
-async function resetLimit() {
-    try {
-        let users = Object.entries(global.db.data.users);
-        let defaultLimit = 25;
-        users.forEach(([jid, user]) => {
-            if (user.limit <= defaultLimit) user.limit = defaultLimit;
-        });
-        console.log('Limit berhasil direset!');
+        }
+    } catch (e) {
+        console.error(e)
     } finally {
-        setInterval(() => resetLimit(), 8640000);
-    }
-}
-
-if (!opts.server) {
-    (await import('./server.js')).default(PORT);
-    setInterval(async () => {
-        if (global.db.data) await global.db.write().catch(console.error);
-        clearTmp();
-    }, 60000);
-}
-
-// Function Clear Directory Tmp
-function clearTmp() {
-    const targetDirs = [tmpdir(), join(__dirname, './tmp')];
-    const fileList = [];
-    targetDirs.forEach(dir => readdirSync(dir).forEach(file => fileList.push(join(dir, file))));
-    
-    return fileList.map(filePath => {
-        const fileStat = statSync(filePath);
-        if (fileStat.isFile() && Date.now() - fileStat.mtimeMs >= 1000 * 60 * 3) {
-            return unlinkSync(filePath);
-        }
-        return false;
-    });
-}
-
-// Function Clear Directory Sessions
-async function clearSessions(sessionPath = 'sessions') {
-    try {
-        const files = readdirSync(sessionPath);
-        const deletedFiles = await Promise.all(files.map(async file => {
-            try {
-                const filePath = path.join(sessionPath, file);
-                const fileStat = statSync(filePath);
-                if (fileStat.isFile() && file !== 'creds.json') {
-                    unlinkSync(filePath);
-                    console.log('Session terhapus:', filePath);
-                    return filePath;
-                }
-            } catch (err) {
-                console.error('Gagal menghapus file ' + file + ': ' + err.message);
-            }
-        }));
-        return deletedFiles.filter(file => file !== null);
-    } catch (error) {
-        console.error('Gagal membersihkan session: ' + error.message);
-        return [];
-    } finally {
-        setTimeout(() => clearSessions(sessionPath), 3600000);
-    }
-}
-
-// Handle Connection Update
-async function connectionUpdate(update) {
-    const { receivedPendingNotifications, connection, lastDisconnect, isOnline, isNewLogin } = update;
-    if (isNewLogin) conn.isInit = true;
-    
-    if (connection == 'connecting') {
-        console.log(chalk.yellow('Menghubungkan ke WhatsApp...'));
-    } else if (connection == 'open') {
-        console.log(chalk.green('Koneksi Terbuka (Connected)'));
-        conn.isInit = false;
-        try {
-            const restartMsg = Buffer.from('UkVTVEFSTCBCT1Q=', 'base64').toString(); // "RESTART BOT"
-            await conn.sendMessage(restartMsg);
-        } catch {}
-    }
-    
-    if (isOnline == true) console.log(chalk.green('Bot Online'));
-    else if (isOnline == false) console.log(chalk.red('Bot Offline'));
-    
-    if (receivedPendingNotifications) {
-        console.log(chalk.green('Menyelesaikan notifikasi tertunda...'));
-    }
-    
-    if (connection == 'close') {
-        console.log(chalk.red('Koneksi Terputus...'));
-        if (lastDisconnect?.error?.output?.statusCode !== DisconnectReason.loggedOut) {
-            console.log(await global.reloadHandler(true));
-        }
-    }
-    
-    global.timestamp.connect = new Date();
-    if (global.db.data == null) await global.loadDatabase();
-}
-
-process.on('uncaughtException', console.error);
-
-let isInit = true;
-let handler = await import('./handler.js');
-
-global.reloadHandler = async function (forceRestart) {
-    try {
-        const currentHandler = await import('./handler.js?update=' + Date.now()).catch(console.error);
-        if (Object.keys(currentHandler || {}).length) handler = currentHandler;
-    } catch (err) {
-        console.error(err);
-    }
-    
-    if (forceRestart) {
-        try {
-            global.conn.ws.close();
-        } catch {}
-        conn.ev.removeAllListeners();
-        global.conn = makeWASocket(connectionOptions);
-        store.bind(global.conn.ev);
-        isInit = true;
-    }
-    
-    if (!isInit) {
-        conn.ev.off('messages.upsert', conn.handler);
-        conn.ev.off('group-participants.update', conn.participantsUpdate);
-        conn.ev.off('groups.update', conn.groupsUpdate);
-        conn.ev.off('message.delete', conn.onDelete);
-        conn.ev.off('presence.update', conn.presenceUpdate);
-        conn.ev.off('connection.update', conn.connectionUpdate);
-        conn.ev.off('creds.update', conn.credsUpdate);
-    }
-    
-    conn.handler = handler.handler.bind(global.conn);
-    conn.participantsUpdate = handler.participantsUpdate.bind(global.conn);
-    conn.groupsUpdate = handler.groupsUpdate.bind(global.conn);
-    conn.onDelete = handler.deleteTracking.bind(global.conn);
-    conn.connectionUpdate = connectionUpdate.bind(global.conn);
-    conn.credsUpdate = saveCreds.bind(global.conn);
-    
-    conn.ev.on('messages.upsert', conn.handler);
-    conn.ev.on('group-participants.update', conn.participantsUpdate);
-    conn.ev.on('groups.update', conn.groupsUpdate);
-    conn.ev.on('message.delete', conn.onDelete);
-    conn.ev.on('presence.update', conn.presenceUpdate);
-    conn.ev.on('connection.update', conn.connectionUpdate);
-    conn.ev.on('creds.update', conn.credsUpdate);
-    
-    isInit = false;
-    return true;
-};
-
-const pluginFolder = global.__dirname(join(__dirname, './plugins'));
-const pluginFilter = ext => /\.js$/.test(ext);
-
-global.plugins = {};
-async function filesInit() {
-    for (let file of readdirSync(pluginFolder).filter(pluginFilter)) {
-        try {
-            let filePath = global.__filename(join(pluginFolder, file));
-            const module = await import(filePath);
-            global.plugins[file] = module.default || module;
-        } catch (err) {
-            conn.logger.error(err);
-            delete global.plugins[file];
-        }
-    }
-}
-
-filesInit().then(() => console.log(chalk.green(`Berhasil memuat ${Object.keys(global.plugins).length} plugins`))).catch(console.error);
-
-global.reload = async (event, file) => {
-    if (pluginFilter(file)) {
-        let filePath = global.__filename(join(pluginFolder, file), true);
-        if (file in global.plugins) {
-            if (existsSync(filePath)) conn.logger.info(`Plugin '${file}' diperbarui.`);
-            else {
-                conn.logger.warn(`Plugin '${file}' dihapus.`);
-                return delete global.plugins[file];
-            }
-        } else {
-            conn.logger.info(`Plugin baru ditemukan: '${file}'`);
+            if (m.text) {
+            const quequeIndex = this.msgqueque.indexOf(m.id || m.key.id)
+            if (quequeIndex !== -1) this.msgqueque.splice(quequeIndex, 1)
         }
         
-        let checkSyntax = syntaxError(readFileSync(filePath), file, {
-            sourceType: 'module',
-            allowAwaitOutsideFunction: true
-        });
+        let user = global.db.data.users[m.sender]
         
-        if (checkSyntax) {
-            conn.logger.error(`Syntax Error pada '${file}':\n${format(checkSyntax)}`);
-        } else {
-            try {
-                const module = await import(global.__filename(filePath) + '?update=' + Date.now());
-                global.plugins[file] = module.default || module;
-            } catch (err) {
-                conn.logger.error(`Gagal memuat plugin '${file}':\n${format(err)}`);
-            } finally {
-                global.plugins = Object.fromEntries(Object.entries(global.plugins).sort(([a], [b]) => a.localeCompare(b)));
-            }
+        if (user && global.db.data.chats[m.chat]?.autolevelup) {
+            user.exp += (m.exp || 0)
         }
+        
+        if (user && m.limit) user.limit -= (m.limit * 1)
+        
+        await global.db.write?.()
+
+    try {
+        if (!opts['noprint']) await (await import(`./lib/print.js`)).default(m, this)
+    } catch (e) {
+        console.log(e)
     }
-};
+    if (opts['autoread']) await conn.readMessages([m.key])
+}
+}
 
-Object.freeze(global.plugins);
-watch(pluginFolder, global.reload);
-await global.reloadHandler();
+export async function participantsUpdate({ id, participants, action }) {
+    if (opts['self'] || this.isInit) return
+    if (global.db.data == null) await global.loadDatabase()
 
-// Quick Test System Dependencies (FFmpeg, ImageMagick, dsb.)
-async function _quickTest() {
-    let testCommands = await Promise.all([
-        spawn('ffmpeg'),
-        spawn('ffprobe'),
-        spawn('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-filter_complex', 'nullsrc=s=1x1', '-t', '1', '-f', 'null', '-']),
-        spawn('convert'),
-        spawn('magick'),
-        spawn('gm'),
-        spawn('find', ['--version'])
-    ].map(child => {
-        return Promise.race([
-            new Promise(resolve => {
-                child.on('close', code => resolve(code !== 127));
-            }),
-            new Promise(resolve => {
-                child.on('error', () => resolve(false));
+    let chat = global.db.data.chats[id]
+    if (!chat || !chat.welcome) return
+
+    let groupMetadata = await this.groupMetadata(id).catch(() => null)
+    if (!groupMetadata || !groupMetadata.subject) {
+        groupMetadata = this.chats?.[id] || {}
+    }
+
+    let groupName = groupMetadata.subject || groupMetadata.name || id.split('@')[0]
+    let memberCount = groupMetadata.participants?.length || 0
+
+    for (let userObj of participants) {
+        let user = typeof userObj === 'object'
+            ? (userObj.phoneNumber || userObj.id || userObj.lid || '')
+            : userObj
+
+        let ids = await this.findUserId(user).catch(() => null)
+
+        let displayName =
+            global.nameCache?.[ids?.lid] ||
+            global.nameCache?.[user] ||
+            global.nameCache?.[ids?.phoneNumber] ||
+            this.getName(user) ||
+            user.split('@')[0]
+
+        let pp = 'https://i.ibb.co/1s8T3sY/48f7ce63c7aa.jpg'
+        try {
+            pp = await this.profilePictureUrl(user, 'image')
+        } catch {}
+
+        let text = ''
+
+        // ================= WELCOME =================
+        if (action === 'add') {
+            text = chat.sWelcome?.trim()
+                ? chat.sWelcome
+                : `👋 Halo ${displayName}!\n\nSelamat datang di *${groupName}* ✨`
+        }
+
+        // ================= GOODBYE =================
+        if (action === 'remove') {
+            text = chat.sBye?.trim()
+                ? chat.sBye
+                : `✨ Sayonara ${displayName}`
+        }
+
+        // ================= PROMOTE =================
+        if (action === 'promote') {
+            text = (chat.sPromote || this.spromote || '@user Sekarang jadi admin!')
+                .replace('@user', displayName)
+
+            await this.sendMessage(id, { text })
+            continue
+        }
+
+        // ================= DEMOTE =================
+        if (action === 'demote') {
+            text = (chat.sDemote || this.sdemote || '@user Sekarang bukan lagi admin!')
+                .replace('@user', displayName)
+
+            await this.sendMessage(id, { text })
+            continue
+        }
+
+        text = text
+            .replace('@user', displayName)
+            .replace('@subject', groupName)
+            .replace('@desc', groupMetadata.desc || '')
+
+        try {
+            const {
+                createWelcomeCanvas,
+                createGoodbyeCanvas
+            } = await import('./lib/welcomeCanvas.js')
+
+            let buf
+
+            if (action === 'add') {
+                buf = await createWelcomeCanvas({
+                    groupName,
+                    avatarUrl: pp,
+                    name: displayName,
+                    count: memberCount + 1
+                })
+            } else if (action === 'remove') {
+                buf = await createGoodbyeCanvas({
+                    groupName,
+                    avatarUrl: pp,
+                    name: displayName,
+                    count: memberCount
+                })
+            }
+
+            await this.sendMessage(id, {
+                image: buf,
+                caption: text
             })
-        ]);
-    }));
-    
-    const [ffmpeg, ffprobe, ffmpegWebp, convert, magick, gm, find] = testCommands;
-    console.log(testCommands);
-    
-    let support = global.support = { ffmpeg, ffprobe, ffmpegWebp, convert, magick, gm, find };
-    Object.freeze(global.support);
-    
-    if (!support.ffmpeg) conn.logger.warn('FFmpeg tidak terinstall! Beberapa fitur media tidak akan berfungsi.');
-    if (support.ffmpeg && !support.ffmpegWebp) conn.logger.warn('FFmpeg WebP converter tidak optimal.');
-    if (!support.convert && !support.magick && !support.gm) conn.logger.warn('ImageMagick atau GraphicsMagick tidak terinstall. Fitur sticker/canvas mungkin bermasalah.');
+        } catch (e) {
+            console.log('WELCOME ERROR:', e)
+            await this.sendMessage(id, { text })
+        }
+    }
+}
+export async function groupsUpdate(groupsUpdate) {
+    if (opts['self']) return
+    for (const groupUpdate of groupsUpdate) {
+        const id = groupUpdate.id
+        if (!id) continue
+        let chats = global.db.data.chats[id], text = ''
+        if (!chats?.detect) continue
+        if (groupUpdate.desc) text = (chats.sDesc || this.sDesc || 'Deskripsi telah diubah menjadi \n@desc').replace('@desc', groupUpdate.desc)
+        if (groupUpdate.subject) text = (chats.sSubject || this.sSubject || 'Judul grup telah diubah menjadi \n@subject').replace('@subject', groupUpdate.subject)
+        if (groupUpdate.icon) text = (chats.sIcon || this.sIcon || 'Icon grup telah diubah!')
+        if (groupUpdate.revoke) text = (chats.sRevoke || this.sRevoke || 'Link group telah diubah ke \n@revoke').replace('@revoke', groupUpdate.revoke)
+        if (groupUpdate.announce == true) text = this.sAnnounceOn || 'Group telah di tutup!\nsekarang hanya admin yang dapat mengirim pesan.'
+        if (groupUpdate.announce == false) text = this.sAnnounceOff || 'Group telah di buka!\nsekarang semua peserta dapat mengirim pesan.'
+        if (groupUpdate.restrict == true) text = this.sRestrictOn || 'Edit Info Grup di ubah ke hanya admin!'
+        if (groupUpdate.restrict == false) text = this.sRestrictOff || 'Edit Info Grup di ubah ke semua peserta!'
+
+        if (!text) continue
+        this.reply(id, text.trim())
+    }
 }
 
-_quickTest().then(() => conn.logger.info('Quick test selesai.')).catch(console.error);
+export async function deleteUpdate(message) {
+    try {
+        const { fromMe, id, participant } = message
+        if (fromMe) return
+        let msg = this.serializeM(this.loadMessage(id))
+        if (!msg || !global.db.data.chats[msg.chat]?.delete) return
+
+        const who = (participant || msg.sender).split('@')[0]
+        await this.reply(msg.chat, `Terdeteksi @${who} telah menghapus pesan.`, msg, { mentions: [participant || msg.sender] })
+        await this.copyNForward(msg.chat, msg).catch(() => {})
+    } catch (e) {
+        console.error(e)
+    }
+}
+
+global.dfail = (type, m, conn) => {
+    let msg = {
+        rowner: '*ᴏɴʟʏ ᴅᴇᴠᴇʟᴏᴘᴇʀ* • ᴄᴏᴍᴍᴀɴᴅ ɪɴɪ ʜᴀɴʏᴀ ᴜɴᴛᴜᴋ ᴅᴇᴠᴇʟᴏᴘᴇʀ ʙᴏᴛ',
+        owner: '*ᴏɴʟʏ ᴏᴡɴᴇʀ* • ᴄᴏᴍᴍᴀɴᴅ ɪɴɪ ʜᴀɴʏᴀ ᴜɴᴛᴜᴋ ᴏᴡɴᴇʀ ʙᴏᴛ',
+        mods: '*ᴏɴʟʏ ᴍᴏᴅᴇʀᴀᴛᴏʀ* • ᴄᴏᴍᴍᴀɴᴅ ɪɴɪ ʜᴀɴʏᴀ ᴜɴᴛᴜᴋ ᴍᴏᴅᴇʀᴀᴛᴏʀ ʙᴏᴛ',
+        premium: '*ᴏɴʟʏ ᴘʀᴇᴍɪᴜᴍ* • ᴄᴏᴍᴍᴀɴᴅ ɪɴɪ ʜᴀɴʏᴀ ᴜɴᴛᴜᴋ ᴘʀᴇᴍɪᴜᴍ ᴜsᴇʀ',
+        group: '*ɢʀᴏᴜᴘ ᴄʜᴀᴛ* • ᴄᴏᴍᴍᴀɴᴅ ɪɴɪ ʜᴀɴʏᴀ ʙɪsᴀ ᴅɪᴘᴀᴋᴀɪ ᴅɪᴅᴀʟᴀᴍ ɢʀᴏᴜᴘ',
+        private: '*ᴘʀɪᴠᴀᴛᴇ ᴄʜᴀᴛ* • ᴄᴏᴍᴍᴀɴᴅ ɪɴɪ ʜᴀɴʏᴀ ʙɪsᴀ ᴅɪᴘᴀᴋᴀɪ ᴅɪᴘʀɪᴠᴀᴛᴇ ᴄʜᴀᴛ',
+        admin: '*ᴏɴʟʏ ᴀᴅᴍɪɴ* • ᴄᴏᴍᴍᴀɴᴅ ɪɴɪ ʜᴀɴʏᴀ ᴜɴᴛᴜᴋ ᴀᴅᴍɪɴ ɢʀᴏᴜᴘ',
+        botAdmin: '*ᴏɴʟʏ ʙᴏᴛ ᴀᴅᴍɪɴ* • ᴄᴏᴍᴍᴀɴᴅ ɪɴɪ ʜᴀɴʏᴀ ʙɪsᴀ ᴅɪɢᴜɴᴀᴋᴀɴ ᴋᴇᴛɪᴋᴀ ʙᴏᴛ ᴍᴇɴᴊᴀᴅɪ ᴀᴅᴍɪɴ',
+        unreg: '*ʏᴏᴜ ᴀʀᴇ ɴᴏᴛ ʀᴇɢɪsᴛᴇʀᴇᴅ ʏᴇᴛ* • ᴋᴇᴛɪᴋ  .daftar ᴜɴᴛᴜᴋ ʙɪsᴀ ᴍᴇɴɢɢᴜɴᴀᴋᴀɴ ғɪᴛᴜʀ ɪɴɪ', 
+        restrict: '*ʀᴇsᴛʀɪᴄᴛ* • ʀᴇsᴛʀɪᴄᴛ ʙᴇʟᴜᴍ ᴅɪɴʏᴀʟᴀᴋᴀɴ ᴅɪᴄʜᴀᴛ ɪɴɪ',
+    }[type]
+    if (msg) return conn.reply(m.chat, msg, m)
+}
+
+let file = global.__filename(import.meta.url, true)
+watchFile(file, async () => {
+    unwatchFile(file)
+    console.log(chalk.redBright("Update 'handler.js'"))
+    if (global.reloadHandler) console.log(await global.reloadHandler())
+})

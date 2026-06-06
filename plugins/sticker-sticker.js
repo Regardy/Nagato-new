@@ -1,7 +1,7 @@
 import { sticker, addExif } from '../lib/sticker.js'
 import uploadFile from '../lib/uploadFile.js'
 import { Sticker } from 'wa-sticker-formatter'
-import Jimp from 'jimp'
+import * as Jimp from 'jimp';
 import { spawn } from 'child_process'
 import * as fs from 'fs'
 import * as path from 'path'

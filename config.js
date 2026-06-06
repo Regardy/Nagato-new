@@ -30,9 +30,14 @@ const more = String.fromCharCode(8206)
 const readMore = more.repeat(4001)
 
 /*============= MAIN INFO =============*/
-global.owner = [['6285794209006', 'Gaw', true],['6281223003123', 'neku', true]]
+global.owner = [
+  ['6285794209006', 'Gaw', true],
+  ['6281223003123', 'neku', true]
+]
 global.mods = [['6285797258946', 'NekuXWila', true]]
 global.prems = []
+global.pairing = '6283863753245'
+global.pairingNumber = '6283863753245'
 global.nomorbot = '6283863753245' // ubah pake no kalian
 global.nomorown = '6283863753245'// ubah pake no kalian
 global.nameown = 'Gaw' //nama Owner

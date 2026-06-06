@@ -1,6 +1,6 @@
 
 
-import Jimp from 'jimp';
+import * as Jimp from 'jimp';;
 import axios from 'axios';
 
 class GameSession {

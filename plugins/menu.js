@@ -1,72 +1,46 @@
-/**
- * Ini sc free jangan di jual ya
- * Base Nao ESM 
- * Info script di CH https://whatsapp.com/channel/0029VbAYjQgKrWQulDTYcg2K
- **/
- 
 import moment from 'moment-timezone'
-import fetch from 'node-fetch'
+import fs from 'fs'
 
 moment.locale('id')
 
-const THUMB = global.menuThumb
-const MENU_SOUND = global.menuAudio
+const MENU_SOUND = './media/tes.mp3'
 
-const mapFrom = 'abcdefghijklmnopqrstuvwxyz1234567890'
-const mapTo = [
-  'ᴀ','ʙ','ᴄ','ᴅ','ᴇ','ꜰ','ɢ','ʜ','ɪ','ᴊ','ᴋ','ʟ','ᴍ',
-  'ɴ','ᴏ','ᴘ','q','ʀ','ꜱ','ᴛ','ᴜ','ᴠ','ᴡ','x','ʏ','ᴢ',
-  '1','2','3','4','5','6','7','8','9','0'
-]
+const smallCaps = {
+  a:'ᴀ', b:'ʙ', c:'ᴄ', d:'ᴅ', e:'ᴇ', f:'ꜰ', g:'ɢ', h:'ʜ',
+  i:'ɪ', j:'ᴊ', k:'ᴋ', l:'ʟ', m:'ᴍ', n:'ɴ', o:'ᴏ', p:'ᴘ',
+  q:'q', r:'ʀ', s:'ꜱ', t:'ᴛ', u:'ᴜ', v:'ᴠ', w:'ᴡ', x:'x',
+  y:'ʏ', z:'ᴢ',
+  0:'0',1:'1',2:'2',3:'3',4:'4',5:'5',6:'6',7:'7',8:'8',9:'9'
+}
 
 function toSmallCaps(text = '') {
-  return text
-    .toLowerCase()
-    .split('')
-    .map(c => {
-      const i = mapFrom.indexOf(c)
-      return i !== -1 ? mapTo[i] : c
-    })
-    .join('')
+  return text.toLowerCase().split('').map(c => smallCaps[c] || c).join('')
 }
 
 function formatTag(tag) {
   return tag.replace(/[-_]/g, ' ').replace(/\b\w/g, c => c.toUpperCase())
 }
 
-function randomSquare() {
-  return Array.isArray(global.hsquere)
-    ? global.hsquere[Math.floor(Math.random() * global.hsquere.length)]
-    : ''
-}
-
-let handler = async (m, { conn, usedPrefix, command, text }) => {
+let handler = async (m, { conn, usedPrefix, command, text, isOwner }) => {
   try {
+    const THUMB = global.thumb || fs.readFileSync('./media/nagato.jpg')
+
     const who = m.sender
-    let user = global.db.data.users[who]
+    const user = global.db.data.users[who]
 
-    const isOwner = Array.isArray(global.owner)
-      ? global.owner.some(v => (Array.isArray(v) ? v[0] : v) === who.split('@')[0])
-      : false
+    const botname = global.namebot || conn.user?.name || 'ꪀꪖᧁꪖꪻꪮ'
+    const owner = global.nameown || 'Owner'
 
-    let botname = global.namebot || conn.user?.name || 'RyoYamada-MD'
-    let owner = global.nameown || 'Owner'
-    let version = global.version || '1.0.0'
+    const limit = (isOwner || user.premiumTime >= 1) ? '∞ Unlimited' : user.limit
+    const role = isOwner ? 'Owner' : (user.role || 'Newbie')
+    const totalexp = user.totalexp || user.exp || 0
 
-    let limit = (isOwner || user.premiumTime >= 1)
-      ? '∞ Unlimited'
-      : user.limit
+    const plugins = Object.values(global.plugins || {}).filter(p => !p.disabled)
 
-    let role = isOwner ? 'Owner' : (user.role || 'Newbie')
-    let totalexp = user.totalexp || user.exp || 0
-
-    let plugins = Object.values(global.plugins || {}).filter(p => !p.disabled)
-    let categories = {}
-
-    for (let p of plugins) {
-      let helps = Array.isArray(p.help) ? p.help : [p.help]
-      let tags = Array.isArray(p.tags) ? p.tags : [p.tags]
-
+    const categories = {}
+    for (const p of plugins) {
+      const helps = Array.isArray(p.help) ? p.help : [p.help]
+      const tags = Array.isArray(p.tags) ? p.tags : [p.tags]
       for (let tag of tags) {
         if (!tag) continue
         tag = tag.toLowerCase().trim()
@@ -82,108 +56,163 @@ let handler = async (m, { conn, usedPrefix, command, text }) => {
       }
     }
 
-    let menuType = (text || '').toLowerCase().trim()
-    let arrayMenu = Object.keys(categories).sort()
+    const menuType = (text || '').toLowerCase().trim()
+    const arrayMenu = Object.keys(categories).sort()
+    const style = global.menuStyle || 1
 
-    let rows = arrayMenu.map(v => ({
-      title: `${global.pmenus} ${toSmallCaps(formatTag(v))}`,
-      description: toSmallCaps(`Menu ${formatTag(v)}`),
-      id: `${usedPrefix}${command} ${v}`
-    }))
+    // ===== STYLE 2: TEKS POLOS =====
+    if (style === 2) {
 
-    if (!menuType || (!categories[menuType] && menuType !== 'all')) {
-      await conn.sendMessage(
-        m.chat,
-        {
-          image: { url: THUMB },
-          caption: `
-${toSmallCaps('Hai, aku')} *${toSmallCaps('NAGATO')}*,
-${toSmallCaps('siap bantu kamu hari ini — pilih menu yang kamu butuhin ya.')}
+      if (menuType && (categories[menuType] || menuType === 'all')) {
+        let menuText = []
+        const targets = menuType === 'all' ? arrayMenu : [menuType]
 
-${global.dashmenu} ${global.htjava}
-
-${global.dmenut} *${toSmallCaps('BOT INFO')}*
-${global.dmenub2} ${toSmallCaps('Bot')}     : ${toSmallCaps(botname)}
-${global.dmenub2} ${toSmallCaps('Owner')}   : ${toSmallCaps(owner)}
-${global.dmenub2} ${toSmallCaps('Version')} : ${version}
-${global.dmenuf}
-
-${global.dmenut} *${toSmallCaps('USER INFO')}*
-${global.dmenub2} ${toSmallCaps('Limit')} : ${limit}
-${global.dmenub2} ${toSmallCaps('Role')}  : ${toSmallCaps(role)}
-${global.dmenub2} XP    : ${totalexp}
-${global.dmenuf}
-
-${global.dmenut} *${toSmallCaps('KETERANGAN')}*
-${global.dmenub2} ${global.lopr} = ${toSmallCaps('Premium')}
-${global.dmenub2} ${global.lolm} = ${toSmallCaps('Limit')}
-${global.dmenub2} Ⓞ = ${toSmallCaps('Owner')}
-${global.dmenub2} Ⓐ = ${toSmallCaps('Admin')}
-${global.dmenuf}
-`.trim(),
-          interactiveButtons: [
-            {
-              name: 'single_select',
-              buttonParamsJson: JSON.stringify({
-                title: '✨ Pilih Menu',
-                sections: [
-                  {
-                    title: `💠 Total Menu ${arrayMenu.length}`,
-                    rows
-                  }
-                ]
-              })
-            },
-            {
-              name: 'quick_reply',
-              buttonParamsJson: JSON.stringify({
-                display_text: '✨ All MENU',
-                id: `${usedPrefix}${command} all`
-              })
+        for (const tag of targets) {
+          menuText.push(`${global.cmenut}${global.pmenus} ${toSmallCaps(formatTag(tag))}${global.cmenuh}`)
+          for (const item of categories[tag]) {
+            for (const cmd of item.helps) {
+              const prefix = item.prefix ? usedPrefix : ''
+              let info = ''
+              if (item.premium) info += ` ${global.lopr}`
+              if (item.limit) info += ` ${global.lolm}`
+              if (item.owner) info += ' Ⓞ'
+              if (item.admin) info += ' Ⓐ'
+              menuText.push(`${global.cmenub}${prefix}${toSmallCaps(cmd)}${info}`)
             }
-          ]
-        },
-        { quoted: global.fkontak }
-      )
+          }
+          menuText.push(global.cmenuf)
+        }
 
-      if (MENU_SOUND) await sendMenuSound(conn, m)
+        return await conn.sendMessage(m.chat, {
+          image: THUMB,
+          caption: menuText.join('\n')
+        }, { quoted: m })
+      }
+
+      // Menu utama style 2
+      const caption = `
+[ ${botname.toLowerCase()} ]
+
+❏ hai, aku ${botname.toLowerCase()} ✨
+❏ siap bantu kamu hari ini
+
+❏ role : ${role.toUpperCase()}
+❏ limit : ${limit}
+❏ xp : ${totalexp}
+
+[ category list ]
+
+${arrayMenu.map(t => `❏ MENU ${t.toUpperCase()}`).join('\n')}
+❏ MENU ALL
+`.trim()
+
+      await conn.sendMessage(m.chat, {
+        image: THUMB,
+        caption
+      }, { quoted: m })
+
+      if (MENU_SOUND) {
+        await conn.sendFile(m.chat, MENU_SOUND, 'menu.mp3', '', m, true, {
+          mimetype: 'audio/mp4',
+          ptt: true
+        })
+      }
+
       return
     }
 
-    let menuText = []
-    let targets = menuType === 'all' ? arrayMenu : [menuType]
+    // ===== STYLE 1: BUTTON (DEFAULT) =====
+    if (!menuType || (!categories[menuType] && menuType !== 'all')) {
 
-    for (let tag of targets) {
-      menuText.push(
-        `${global.cmenut}${randomSquare()} ${toSmallCaps(formatTag(tag))} ${randomSquare()}${global.cmenuh}`
-      )
+      await conn.sendMessage(m.chat, {
+        image: THUMB,
+        caption: '',
+        footer: `
+${toSmallCaps('hai, aku')} *${toSmallCaps(botname)}*,
+${toSmallCaps('siap bantu kamu hari ini — pilih menu yang kamu butuhin ya.')}
 
-      for (let item of categories[tag]) {
-        for (let cmd of item.helps) {
-          let flag =
-            (item.premium ? ` ${global.lopr}` : '') +
-            (item.limit ? ` ${global.lolm}` : '') +
-            (item.owner ? ' Ⓞ' : '') +
-            (item.admin ? ' Ⓐ' : '')
+${global.dashmenu || '┅═┅═❏ *DASHBOARD* ❏═┅═┅ ⫹⫺'}
 
-          let prefix = item.prefix ? usedPrefix : ''
-          menuText.push(`${global.cmenub}${prefix}${toSmallCaps(cmd)}${flag}`)
-        }
+${global.dmenut || 'ଓ═┅═━–〈'} *${toSmallCaps('bot info')}*
+${global.dmenub2 || '┊'} ${toSmallCaps('bot')}     : ${toSmallCaps(botname)}
+${global.dmenub2 || '┊'} ${toSmallCaps('owner')}   : ${toSmallCaps(owner)}
+${global.dmenuf || '┗––––––––––✦'}
+
+${global.dmenut || 'ଓ═┅═━–〈'} *${toSmallCaps('user info')}*
+${global.dmenub2 || '┊'} ${toSmallCaps('limit')} : ${limit}
+${global.dmenub2 || '┊'} ${toSmallCaps('role')}  : ${toSmallCaps(role)} ㋡
+${global.dmenub2 || '┊'} XP    : ${totalexp}
+${global.dmenuf || '┗––––––––––✦'}
+
+${global.dmenut || 'ଓ═┅═━–〈'} *${toSmallCaps('keterangan')}*
+${global.dmenub2 || '┊'} Ⓟ = ${toSmallCaps('premium')}
+${global.dmenub2 || '┊'} Ⓛ = ${toSmallCaps('limit')}
+${global.dmenub2 || '┊'} Ⓞ = ${toSmallCaps('owner')}
+${global.dmenub2 || '┊'} Ⓐ = ${toSmallCaps('admin')}
+${global.dmenuf || '┗––––––––––✦'}
+`.trim(),
+
+        optionText: ' Pilih Kategori',
+        optionTitle: ' Menu Tersedia',
+        offerText: 'ꪀꪖᧁꪖꪻꪮ',
+        offerCode: 'nagato apayah',
+        offerUrl: 'https://whatsapp.com/channel/0029VaUeCulAojYxj9JKd91f',
+        offerExpiration: Date.now() + 86400000,
+
+        nativeFlow: [
+          {
+            text: ' Pilih Kategori Menu',
+            sections: [
+              {
+                title: ` Semua Kategori (${arrayMenu.length})`,
+                rows: arrayMenu.map(v => ({
+                  header: '',
+                  title: `${global.pmenus || '📌'} ${formatTag(v)}`,
+                  description: `Lihat menu ${formatTag(v)}`,
+                  id: `${usedPrefix}${command} ${v}`
+                }))
+              }
+            ]
+          },
+          { text: ' All Menu', id: `${usedPrefix}${command} all` },
+          { text: ' Channel', url: 'https://whatsapp.com/channel/0029VaUeCulAojYxj9JKd91f' }
+        ]
+      }, { quoted: m })
+
+      if (MENU_SOUND) {
+        await conn.sendFile(m.chat, MENU_SOUND, 'menu.mp3', '', m, true, {
+          mimetype: 'audio/mp4',
+          ptt: true
+        })
       }
 
+      return
+    }
+
+    // Detail menu style 1
+    let menuText = []
+    const targets = menuType === 'all' ? arrayMenu : [menuType]
+
+    for (const tag of targets) {
+      menuText.push(`${global.cmenut}${global.pmenus} ${toSmallCaps(formatTag(tag))}${global.cmenuh}`)
+      for (const item of categories[tag]) {
+        for (const cmd of item.helps) {
+          const prefix = item.prefix ? usedPrefix : ''
+          let info = ''
+          if (item.premium) info += ` ${global.lopr}`
+          if (item.limit) info += ` ${global.lolm}`
+          if (item.owner) info += ' Ⓞ'
+          if (item.admin) info += ' Ⓐ'
+          menuText.push(`${global.cmenub}${prefix}${toSmallCaps(cmd)}${info}`)
+        }
+      }
       menuText.push(global.cmenuf)
     }
 
-    await conn.sendMessage(
-      m.chat,
-      {
-        image: { url: THUMB },
-        caption: menuText.join('\n')
-      },
-      { quoted: global.fkontak }
-    )
-
-    if (MENU_SOUND) await sendMenuSound(conn, m)
+    await conn.sendMessage(m.chat, {
+      image: THUMB,
+      caption: menuText.join('\n')
+    }, { quoted: m })
 
   } catch (e) {
     console.error(e)
@@ -196,19 +225,3 @@ handler.tags = ['main']
 handler.help = ['menu']
 
 export default handler
-
-async function sendMenuSound(conn, m) {
-  try {
-    await conn.sendFile(
-      m.chat,
-      MENU_SOUND,
-      'menu.mp3',
-      null,
-      m,
-      true,
-      { type: 'audioMessage', ptt: true }
-    )
-  } catch (e) {
-    console.error(e)
-  }
-}
