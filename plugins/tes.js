@@ -1,12 +1,11 @@
 let handler = async (m, { conn }) => {
   let ryo = `
-*「 🎸 NAGATO 」*
+「 🌸 NAGATO 」
 
-Hmph... apa sih, manggil-manggil Ryo segala... 🙄  
-Yasudah, kalau kamu *beneran* butuh, ketik aja *.menu* ✨  
+Ada apa...? Jangan sembarangan memanggil namaku jika tidak ada urusan mendesak. 🙄
+Tapi... karena kau sudah telanjur berada di sini, aku akan memberimu izin. Ketik *.menu* jika kau membutuhkan bantuanku.
 
-(Tapi jangan ganggu aku lagi latihan bass, ya...) 😏
-`
+(B-bukan berarti aku sengaja meluangkan waktu untukmu, ya! Aku hanya sedang senggang setelah patroli armada...) 🏯`
 
   await conn.sendMessage(
     m.chat,
@@ -20,7 +19,7 @@ Yasudah, kalau kamu *beneran* butuh, ketik aja *.menu* ✨
   )
 }
 
-handler.customPrefix = /^(tes|bot|ryo|yamadabot|test)$/i
+handler.customPrefix = /^(tes|bot|nagato|naga|test)$/i
 handler.command = new RegExp
 
 export default handler
