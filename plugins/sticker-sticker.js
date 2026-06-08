@@ -118,39 +118,37 @@ async function resizeMediaToSquare(buffer, mime) {
   }
 }
 
-// Resize gambar statis ke 512x512 dengan padding
+
+// Resize gambar statis ke 512x512 dengan background TRANSPARAN
 async function resizeImageToSquare(buffer) {
-  try {
-    let image = await Jimp.read(buffer)
-    let size = Math.max(image.bitmap.width, image.bitmap.height)
-    
-    // Jika sudah square, tidak perlu resize
-    if (image.bitmap.width === image.bitmap.height) {
-      return buffer
-    }
-    
-    // Resize ke ukuran maksimal sambil mempertahankan aspect ratio
-    if (image.bitmap.width > image.bitmap.height) {
-      image.resize(512, Jimp.AUTO)
-    } else {
-      image.resize(Jimp.AUTO, 512)
-    }
-    
-    // Buat canvas 512x512 dengan background putih
-    let canvas = new Jimp(512, 512, 0xFFFFFFFF)
-    
-    // Hitung posisi untuk center image
-    let x = Math.floor((512 - image.bitmap.width) / 2)
-    let y = Math.floor((512 - image.bitmap.height) / 2)
-    
-    // Paste image ke canvas
-    canvas.composite(image, x, y)
-    
-    return await canvas.toBuffer('image/jpeg')
-  } catch (e) {
-    console.error('Error resize image:', e)
-    return buffer
-  }
+	try {
+		// Trik TKJ: Deteksi otomatis format Jimp berdasarkan versi module yang terinstall
+		let JimpClient = typeof Jimp.read === 'function' ? Jimp : (Jimp.Jimp || Jimp);
+		
+		let image = await JimpClient.read(buffer)
+		let w = image.bitmap.width
+		let h = image.bitmap.height
+		
+		if (w === h) return buffer
+		
+		if (w > h) {
+			image.resize(512, JimpClient.AUTO)
+		} else {
+			image.resize(JimpClient.AUTO, 512)
+		}
+		
+		// Canvas transparan
+		let canvas = new JimpClient(512, 512, 0x00000000)
+		
+		let x = Math.floor((512 - image.bitmap.width) / 2)
+		let y = Math.floor((512 - image.bitmap.height) / 2)
+		
+		canvas.composite(image, x, y)
+		return await canvas.toBufferAsync('image/png')
+	} catch (e) {
+		console.error('Error resize image:', e)
+		return buffer
+	}
 }
 
 // Resize GIF ke 512x512 dengan ffmpeg

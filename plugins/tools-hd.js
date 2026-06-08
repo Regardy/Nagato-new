@@ -1,74 +1,45 @@
-/* 
-• Plugins Upscale ( HD Foto ) 
-• Source: https://whatsapp.com/channel/0029VakezCJDp2Q68C61RH2C
-• Source Scrape: https://whatsapp.com/channel/0029Vb5blhMEawdx2QFALZ1D
-*/
+import { ImgUpscaler } from '../lib/scrape/upscaler.js'
+import axios from 'axios'
 
-import fetch from 'node-fetch'
-import FormData from 'form-data'
+let handler = async (m, { conn, args, text }) => {
 
-let handler = async (m, { conn, usedPrefix, command }) => {
-  const quoted = m.quoted ? m.quoted : m
-  const mime = quoted.mimetype || quoted.msg?.mimetype || ''
+  let q = m.quoted || m
+  let mime = (q.msg || q).mimetype || ''
 
-  if (!/image\/(jpe?g|png)/i.test(mime)) {
-    await conn.sendMessage(m.chat, { react: { text: '❗', key: m.key } })
-    return m.reply(`Kirim atau *balas gambar* dengan perintah:\n*${usedPrefix + command}*`)
-  }
+  let buffer
 
   try {
-    await conn.sendMessage(m.chat, { react: { text: '⏳', key: m.key } })
+    if (mime.startsWith('image')) {
+      buffer = await q.download()
 
-    const media = await quoted.download()
-    const ext = mime.split('/')[1]
-    const filename = `upscaled_${Date.now()}.${ext}`
+    } else if (text && text.startsWith('http')) {
+      let res = await axios.get(text, { responseType: 'arraybuffer' })
+      buffer = Buffer.from(res.data)
 
-    const form = new FormData()
-    form.append('image', media, { filename, contentType: mime })
-    form.append('scale', '2')
-
-    const headers = {
-      ...form.getHeaders(),
-      'accept': 'application/json',
-      'x-client-version': 'web',
-      'x-locale': 'en'
+    } else {
+      throw 'Kirim/reply gambar atau URL\n\nContoh:\n.hd 2'
     }
 
-    const res = await fetch('https://api2.pixelcut.app/image/upscale/v1', {
-      method: 'POST',
-      headers,
-      body: form
-    })
+    let scale = args[0] == '4' ? 4 : 2
 
-    const json = await res.json()
+    await m.reply('✨ wait hd...')
 
-    if (!json?.result_url || !json.result_url.startsWith('http')) {
-      throw new Error('Gagal mendapatkan URL hasil dari Pixelcut.')
-    }
-
-    const resultBuffer = await (await fetch(json.result_url)).buffer()
+    let result = await ImgUpscaler.process(buffer, scale)
 
     await conn.sendMessage(m.chat, {
-      image: resultBuffer,
-      caption: `
-✨ Gambar kamu telah ditingkatkan hingga 2x resolusi.
-
-📈 Kualitas lebih tajam & detail lebih jelas.
-
-🔧 _Gunakan fitur ini kapan saja untuk memperjelas gambar blur._
-`.trim()
+      image: { url: result },
+      caption: `✨ HD selesai\nScale: ${scale}x`
     }, { quoted: m })
 
-    await conn.sendMessage(m.chat, { react: { text: '✅', key: m.key } })
-  } catch (err) {
-    await conn.sendMessage(m.chat, { react: { text: '❌', key: m.key } })
-    m.reply(`❌ Upscaling gagal:\n${err.message || err}`)
+  } catch (e) {
+    console.log(e)
+    await m.reply('❌ Error:\n' + e)
   }
 }
 
-handler.help = ['upscale']
-handler.tags = ['tools', 'image']
-handler.command = ['upscale', 'hd', 'remini']
+handler.help = ['hd']
+handler.tags = ['tools']
+handler.command = /^hd$/i
 handler.limit = true
 
 export default handler

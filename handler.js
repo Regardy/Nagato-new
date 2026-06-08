@@ -59,6 +59,42 @@ export async function handler(chatUpdate) {
 		if (m.key.fromMe) return
 		if (m.isBaileys) return
 
+		// ========================================================
+		// 🔓 BRUTE-FORCE EXTRACTOR TOMBOL MODERN (FIX NO-ERROR & NO-DOUBLE)
+		// ========================================================
+		try {
+			const rawMsg = m.message;
+			if (rawMsg && (rawMsg.buttonsResponseMessage || rawMsg.listResponseMessage || rawMsg.templateButtonReplyMessage || rawMsg.interactiveResponseMessage || m.mtype === 'InteractiveResponse')) {
+				let buttonId = '';
+				if (rawMsg.buttonsResponseMessage) {
+					buttonId = rawMsg.buttonsResponseMessage.selectedButtonId;
+				} else if (rawMsg.listResponseMessage) {
+					buttonId = rawMsg.listResponseMessage.singleSelectReply?.selectedRowId;
+				} else if (rawMsg.templateButtonReplyMessage) {
+					buttonId = rawMsg.templateButtonReplyMessage.selectedId;
+				} else {
+					let targetBody = rawMsg.interactiveResponseMessage || rawMsg.interactiveResponse || m.msg;
+					let nativeFlowBody = targetBody?.nativeFlowResponseMessage || targetBody?.nativeFlowInterfaceResponseMessage || rawMsg.interactiveResponseBody?.nativeFlowInterfaceResponseBody;
+					let params = nativeFlowBody?.paramsJson || rawMsg.interactiveResponseBody?.nativeFlowInterfaceResponseBody?.selectedButtonId;
+					
+					if (params) {
+						if (typeof params === 'string' && params.startsWith('{')) {
+							buttonId = JSON.parse(params).id || JSON.parse(params).rowId || '';
+						} else {
+							buttonId = params;
+						}
+					}
+				}
+
+				// FIX: Hanya suntik m.text (Aman dari pembatasan getter Baileys)
+				if (buttonId) {
+					m.text = buttonId;
+					m.isCommand = true;
+				}
+			}
+		} catch (err) {
+			console.error('Gagal bypass parsing tombol di handler:', err);
+		}
 		// ==================
 		// 📊 RE-MAPPING SENDER (ANTIDOTE FOR LID & NaN BUG)
 		// ==================
@@ -69,7 +105,7 @@ export async function handler(chatUpdate) {
 				JID_USER = resolved.phoneNumber.split('@')[0] + '@s.whatsapp.net'
 			}
 		}
-
+        
 		// ==================
 		// 👑 OWNER SYSTEM
 		// ==================
@@ -88,7 +124,6 @@ export async function handler(chatUpdate) {
 
 		let userData = global.db.data.users[JID_USER]
 
-		// PEMBERSIH DATA SAMPAH NaN akibat bug sebelumnya
 		if (isNaN(userData.limit)) userData.limit = 10;
 		if (isNaN(userData.exp)) userData.exp = 0;
 		if (isNaN(userData.level)) userData.level = 0;
@@ -110,22 +145,19 @@ export async function handler(chatUpdate) {
 		const isStatus = m.key?.remoteJid === 'status@broadcast' || m.key?.participant === 'status@broadcast'
 		if (isStatus) return
 
-		// ==================
-		// 🔓 PRIVATE CHAT UNLOCKED (TIDAK GROUP ONLY / PREMIUM ONLY LAGI)
-		// ==================
+		// =======================================================
+		// 🔓 PRIVATE CHAT UNLOCKED (SINKRONISASI COUPLING TOMBOL)
+		// =======================================================
 		const prefix = /^[.!#/$]/
 
 		if (!isGroup) {
 			const body = typeof m.text === 'string' ? m.text.trim() : ''
-
-			// harus diawali prefix agar bot tidak merespon chat santai di PC
-			if (!prefix.test(body)) return
-
-			// ambil command setelah prefix
-			const cmd = body.slice(1).trim()
-
-			// kalau cuma "." atau "!" dll → skip
-			if (!cmd) return
+			// Jika terdeteksi isCommand dari tombol interaktif, bypass validasi prefix mentah chat pribadi
+			if (!m.isCommand) {
+				if (!prefix.test(body)) return
+				const cmd = body.slice(1).trim()
+				if (!cmd) return
+			}
 		}
 
 		// ==================
@@ -142,38 +174,30 @@ export async function handler(chatUpdate) {
 
 		if (m.sender.endsWith('@broadcast') || m.sender.endsWith('@newsletter')) return;
 		
-		// PERBAIKAN CLASS CONSTRUCTOR DATABASE (Urutan: conn dulu, baru m)
-		// Sesuaikan dengan constructor database.js yang hanya menerima objek pesan (m)
-// ==================
-// 🗃️ DATABASE CONNECT
-// ==================
-const DatabaseConnection = (await import(`./lib/database.js?v=${Date.now()}`)).default;
+		// ==================
+		// 🗃️ DATABASE CONNECT
+		// ==================
+		const DatabaseConnection = (await import(`./lib/database.js?v=${Date.now()}`)).default;
 
-// 1. Amankan properti esensial langsung di dalam scope 'this' dan 'm' 
-// agar database.js tidak kehilangan arah saat membaca variabel secara acak
-this.conn = this;
-m.conn = this;
+		this.conn = this;
+		m.conn = this;
 
-if (!m.chat) m.chat = m.key?.remoteJid || '';
-if (!m.sender) m.sender = JID_USER || '';
+		if (!m.chat) m.chat = m.key?.remoteJid || '';
+		if (!m.sender) m.sender = JID_USER || '';
 
-try {
-    // 2. Kita eksekusi instansiasi kelas database dengan mengirimkan 
-    // fallback argumen berlapis untuk mengantisipasi segala jenis struktur database.js
-    await new DatabaseConnection(m, this);
-} catch (err) {
-    if (err instanceof TypeError && err.message.includes('endsWith')) {
-        try {
-            // Jika urutan pertama ditolak, coba gunakan single-argument mode
-            await new DatabaseConnection(m);
-        } catch (innerErr) {
-            // Jika masih menolak, jalankan tanpa argumen (mengandalkan injeksi objek m di atas)
-            await new DatabaseConnection();
-        }
-    } else {
-        console.error('Database Inisialisasi Error:', err);
-    }
-}
+		try {
+			await new DatabaseConnection(m, this);
+		} catch (err) {
+			if (err instanceof TypeError && err.message.includes('endsWith')) {
+				try {
+					await new DatabaseConnection(m);
+				} catch (innerErr) {
+					await new DatabaseConnection();
+				}
+			} else {
+				console.error('Database Inisialisasi Error:', err);
+			}
+		}
 
 		if (typeof m.text !== 'string') m.text = '';
 

@@ -1,130 +1,91 @@
-async function hdvideo(buffer) {
+/*
+fitur : hdvideo
+source : https://whatsapp.com/channel/0029Vb67i65Fi8xX7rOtIc2S
+author : Hanz 
+skrep : https://whatsapp.com/channel/0029Vb7uLYxIHphOIWOY8727/172
+*/
+
+import axios from 'axios'
+import FormData from 'form-data'
+import crypto from 'crypto'
+
+let handler = async (m, { conn, text, usedPrefix, command }) => {
+    let q = m.quoted ? m.quoted : m
+    let mime = (q.msg || q).mimetype || ''
+    if (!/video/.test(mime)) return m.reply(`Balas video dengan perintah *${usedPrefix + command}*`)
+
+    m.reply('Sedang memproses video, mohon tunggu sebentar (bisa memakan waktu beberapa menit)...')
+
     try {
-      const baseApi = 'https://api.unblurimage.ai'
-      const productSerial = crypto.randomUUID().replace(/-/g, '')
+        let videoBuffer = await q.download()
+        let UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+        let SERIAL = crypto.createHash('md5').update(UA + Date.now()).digest('hex')
 
-      if (!buffer) throw new Error('Videonya mana')
+        const headers = (extra = {}) => Object.assign({
+            'accept': '*/*',
+            'product-serial': SERIAL,
+            'user-agent': UA,
+            'Referer': 'https://unblurimage.ai/'
+        }, extra)
 
-      const sleep = ms => new Promise(r => setTimeout(r, ms))
-
-      async function jsonFetch(url, options = {}) {
-        const res = await fetch(url, options)
-        const text = await res.text()
-        let json
-        try {
-          json = text ? JSON.parse(text) : null
-        } catch {
-          return { __httpError: true, status: res.status, raw: text }
-        }
-        if (!res.ok) return { __httpError: true, status: res.status, raw: json }
-        return json
-      }
-
-      const uploadForm = new FormData()
-      uploadForm.set('video_file_name', `cli-${Date.now()}.mp4`)
-
-      const uploadResp = await jsonFetch(`${baseApi}/api/upscaler/v1/ai-video-enhancer/upload-video`, {
-        method: 'POST',
-        body: uploadForm
-      })
-
-      if (uploadResp.__httpError || uploadResp.code !== 100000) throw new Error('Upload gagal')
-
-      const { url: uploadUrl, object_name } = uploadResp.result || {}
-      if (!uploadUrl || !object_name) throw new Error('Upload invalid')
-
-      const putRes = await fetch(uploadUrl, {
-        method: 'PUT',
-        headers: { 'content-type': 'video/mp4' },
-        body: buffer
-      })
-
-      if (!putRes.ok) throw new Error('Upload video gagal')
-
-      const cdnUrl = `https://cdn.unblurimage.ai/${object_name}`
-
-      const jobForm = new FormData()
-      jobForm.set('original_video_file', cdnUrl)
-      jobForm.set('resolution', '2k')
-      jobForm.set('is_preview', 'false')
-
-      const createJobResp = await jsonFetch(`${baseApi}/api/upscaler/v2/ai-video-enhancer/create-job`, {
-        method: 'POST',
-        body: jobForm,
-        headers: {
-          'product-serial': productSerial,
-          authorization: ''
-        }
-      })
-
-      if (createJobResp.__httpError || createJobResp.code !== 100000) throw new Error('Create job gagal')
-
-      const { job_id, long_video } = createJobResp.result || {}
-      if (!job_id) throw new Error('Job tidak valid')
-
-      const startTime = Date.now()
-      let attempt = 0
-      let result
-
-      while (true) {
-        attempt++
-
-        const jobResp = await jsonFetch(`${baseApi}/api/upscaler/v2/ai-video-enhancer/get-job/${job_id}`, {
-          method: 'GET',
-          headers: {
-            'product-serial': productSerial,
-            authorization: ''
-          }
+        // 1. Register File
+        let fileName = crypto.randomBytes(3).toString('hex') + '_video.mp4'
+        let formReg = new FormData()
+        formReg.append('video_file_name', fileName)
+        
+        let reg = await axios.post('https://api.unblurimage.ai/api/upscaler/v1/ai-video-enhancer/upload-video', formReg, {
+            headers: Object.assign(headers(), formReg.getHeaders())
         })
 
-        if (jobResp.__httpError) throw new Error('Get job gagal')
+        let { url: ossUrl, object_name: objectName } = reg.data.result
 
-        if (jobResp.code === 100000) {
-          result = jobResp.result || {}
-          if (result.output_url) break
+        // 2. Upload to OSS
+        await axios.put(ossUrl, videoBuffer, {
+            headers: { 'Content-Type': 'video/mp4', 'User-Agent': UA }
+        })
+
+        // 3. Create Job
+        let formJob = new FormData()
+        formJob.append('original_video_file', `https://cdn.unblurimage.ai/${objectName}`)
+        formJob.append('resolution', '2k')
+        formJob.append('is_preview', 'false')
+
+        let create = await axios.post('https://api.unblurimage.ai/api/upscaler/v2/ai-video-enhancer/create-job', formJob, {
+            headers: Object.assign(headers(), formJob.getHeaders())
+        })
+
+        let jobId = create.data.result.job_id
+        if (!jobId) return m.reply('Gagal membuat tugas pemrosesan.')
+
+        // 4. Polling Job
+        let outputUrl = null
+        for (let i = 0; i < 60; i++) { // Max 5 menit
+            await new Promise(resolve => setTimeout(resolve, 5000))
+            let check = await axios.get(`https://api.unblurimage.ai/api/upscaler/v2/ai-video-enhancer/get-job/${jobId}`, {
+                headers: headers()
+            })
+            if (check.data.result?.output_url) {
+                outputUrl = check.data.result.output_url
+                break
+            }
         }
 
-        if (Date.now() - startTime > 300000) throw new Error('Timeout proses')
+        if (!outputUrl) return m.reply('Proses timeout atau gagal.')
 
-        await sleep(attempt === 1 ? 30000 : 10000)
-      }
-
-      return {
-        input_url: result.input_url,
-        output_url: result.output_url
-      }
+        await conn.sendMessage(m.chat, { 
+            video: { url: outputUrl }, 
+            caption: '✅ Video Berhasil di-Enhance (2K)' 
+        }, { quoted: m })
 
     } catch (e) {
-      throw new Error(e.message)
+        console.error(e)
+        m.reply('Terjadi kesalahan saat memproses video.')
     }
-  }
+}
 
-let handler = async (m, { conn }) => {
-    try {
-      const q = m.quoted ? m.quoted : m
-      const mime = (q.msg || q).mimetype || ''
-      if (!mime.startsWith('video/')) return m.reply('Mana videonya')
-
-      const buffer = await q.download()
-      const res = await hdvideo(buffer)
-
-      conn.sendMessage(
-        m.chat,
-        {
-          document: { url: res.output_url },
-          mimetype: 'video/mp4',
-          fileName: 'nganu.mp4'
-        },
-        { quoted: m }
-      )
-    } catch (e) {
-      m.reply(e.message)
-    }
-  }
-
-handler.help = ['hdvid']
-handler.tags = ['ai']
-handler.command = ['hdvid']
-handler.limit = true;
+handler.help = ['hdvideo']
+handler.tags = ['tools']
+handler.command = /^(hdvideo|unblurvideo|vhd)$/i
+handler.limit = true
 
 export default handler

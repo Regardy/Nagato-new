@@ -1,66 +1,48 @@
-import fetch from 'node-fetch'
-import axios from 'axios'
-import FormData from 'form-data'
-import fs from 'fs'
-import path from 'path'
+import { pixelcutRemove, removalAi } from '../lib/scrape/removebg.js'
 
-async function uguu(filePath) {
-  const form = new FormData()
-  form.append('files[]', fs.createReadStream(filePath))
-  const { data } = await axios.post('https://uguu.se/upload', form, {
-    headers: { ...form.getHeaders() }
-  })
-  return data.files[0].url
-}
+let handler = async (m, { conn, usedPrefix, command }) => {
+  let q = m.quoted || m
+  let mime = (q.msg || q).mimetype || ''
 
-let handler = async (m, { conn, usedPrefix, command, text }) => {
-  try {
-    let url
-    let q = m.quoted ? m.quoted : m
-    let mime = (q.msg || q).mimetype || ''
-
-    if (/^https?:\/\//i.test(text)) {
-      url = text
-    } else if (mime && mime.startsWith('image/')) {
-      m.reply('✨ Lagi hapus background, tunggu bentar ya…')
-
-      let buffer = await q.download?.()
-      if (!buffer) throw '❌ Gagal download gambar.'
-
-      let ext = mime.split('/')[1] || 'png'
-      let tempFile = path.join(process.cwd(), `removebg_${Date.now()}.${ext}`)
-      fs.writeFileSync(tempFile, buffer)
-
-      url = await uguu(tempFile)
-
-      if (fs.existsSync(tempFile)) fs.unlinkSync(tempFile)
-    } else {
-      return m.reply(`⚠️ Reply/kirim foto atau kasih link gambar dengan caption *${usedPrefix + command}*`)
-    }
-
-    const apiUrl = `https://anabot.my.id/api/ai/removebg?imageUrl=${encodeURIComponent(url)}&apikey=freeApikey`
-
-    const resApi = await fetch(apiUrl)
-    if (!resApi.ok) throw '❌ Gagal menghubungi server.'
-    const json = await resApi.json()
-    if (!json.success) throw '❌ Gagal menghapus background.'
-
-    const hasil = json.data.result
-
-    await conn.sendMessage(
-      m.chat,
-      { image: { url: hasil }, caption: "✨ Background berhasil dihapus!" },
-      { quoted: m }
-    )
-  } catch (e) {
-    console.error(e)
-    m.reply('❌ Terjadi kesalahan saat memproses gambar.')
+  if (!mime.startsWith('image/')) {
+    throw `Reply / kirim gambar dengan caption ${usedPrefix + command}`
   }
+
+  await m.react('✨')
+
+  let media = await q.download()
+  if (!media) throw 'Gagal mengambil gambar'
+
+  if (media.length > 5 * 1024 * 1024) {
+    throw 'Ukuran gambar terlalu besar (max 5MB)'
+  }
+
+  let result
+
+  try {
+    result = await pixelcutRemove(media)
+  } catch {
+    try {
+      result = await removalAi(media)
+    } catch {
+      throw 'Gagal remove background, coba lagi nanti'
+    }
+  }
+
+  await conn.sendMessage(
+    m.chat,
+    {
+      image: result
+    },
+    { quoted: m }
+  )
+
+  await m.react('✅')
 }
 
 handler.help = ['removebg']
-handler.tags = ['tools', 'ai']
-handler.command = /^removebg$/i
+handler.tags = ['tools']
+handler.command = /^remove(bg)?$/i
 handler.limit = true
 
 export default handler
