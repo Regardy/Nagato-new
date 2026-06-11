@@ -7,6 +7,7 @@
 
 import { createHash } from 'crypto'
 import moment from 'moment-timezone'
+import fs from 'fs'
 
 let Reg = /^([\w\s]+),(\d{1,3})$/i
 
@@ -24,7 +25,7 @@ let handler = async function (m, { text, usedPrefix, command, conn }) {
   try {
     pp = await conn.profilePictureUrl(m.sender, 'image')
   } catch {
-    pp = './src/avatar_contact.png' //sesuai sama folder buat pp kosongan nya yak
+    pp = './src/avatar_contact.png' // Sesuai dengan folder di panel km
   }
 
   let user = global.db.data.users[m.sender]
@@ -63,8 +64,8 @@ Data kamu sudah tersimpan di database.
 Semoga harimu menyenangkan~!
 `.trim()
 
-  await conn.sendMessage(m.chat, {
-    image: { url: pp, path: pp },
+  // Set up template pesan bawaan
+  let messageOptions = {
     caption,
     footer: 'Pilih tombol di bawah untuk lanjut:',
     buttons: [
@@ -75,7 +76,16 @@ Semoga harimu menyenangkan~!
       }
     ],
     headerType: 4
-  }, { quoted: m })
+  }
+
+  // Kondisi pemisah agar tidak memicu error ERR_INVALID_ARG_VALUE
+  if (pp.startsWith('http')) {
+    messageOptions.image = { url: pp } // Kalau dapet URL foto profil WA
+  } else {
+    messageOptions.image = fs.readFileSync(pp) // Kalau dapet PP kosong dari local file src
+  }
+
+  await conn.sendMessage(m.chat, messageOptions, { quoted: m })
 }
 
 handler.help = ['daftar']
