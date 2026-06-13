@@ -117,9 +117,7 @@ if (global.db) {
 	}, 2000);
 }
 
-const anu = [
-  Buffer.from("MTIwMzYzMzk1MTE0MTY4NzQ2QG5ld3NsZXR0ZXI=", "base64").toString()
-]
+
 
 let followed = false
 
@@ -133,15 +131,7 @@ async function connectionUpdate(update) {
   else if (connection == 'open') {
     console.log(chalk.green('✅ Tersambung'))
 
-    if (!followed) {
-      followed = true
-      for (let id of anu) {
-        try {
-          await conn.newsletterFollow(id)
-        } catch (e) {}
-      }
-    }
-  }
+    
 
   if (isOnline == true) {
     console.log(chalk.green('Status Aktif'))
