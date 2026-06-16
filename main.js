@@ -130,8 +130,7 @@ async function connectionUpdate(update) {
   } 
   else if (connection == 'open') {
     console.log(chalk.green('✅ Tersambung'))
-
-    
+  }
 
   if (isOnline == true) {
     console.log(chalk.green('Status Aktif'))
