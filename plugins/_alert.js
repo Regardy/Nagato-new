@@ -7,6 +7,10 @@ handler.before = async function (m) {
         return;
     }
 
+    if (!global.db?.data?.users?.[m.sender]) {
+        global.db.data.users[m.sender] = {};
+    }
+
     // Check if the user is banned
     let user = global.db.data.users[m.sender];
     if (user.banned === true) {
