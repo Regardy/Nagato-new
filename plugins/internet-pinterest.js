@@ -9,7 +9,7 @@ const {
   proto,
   generateWAMessageFromContent,
   generateWAMessageContent
-} = (await import('@itsliaaa/baileys')).default
+} = (await import('baileys')).default
 
 async function pinterestApi(query) {
   const { data } = await axios.get(

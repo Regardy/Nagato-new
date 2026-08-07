@@ -1,6 +1,6 @@
 import axios from "axios"
 import PDFDocument from "pdfkit"
-import { extractImageThumb } from "@itsliaaa/baileys"
+import { extractImageThumb } from "baileys"
 import fetch from "node-fetch"
 let handler = async(m, { conn, args, usedPrefix }) => {
 

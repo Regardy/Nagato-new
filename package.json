@@ -40,7 +40,7 @@
   "dependencies": {
   "@aqul/akinator-api": "^3.0.1",
     "@bochilteam/scraper": "^5.0.1",
-    "@itsliaaa/baileys": "latest",
+    "baileys": "npm:@itsliaaa/baileys@latest",
     "@napi-rs/canvas": "^0.1.99",
     "archiver": "^7.0.1",
     "awesome-phonenumber": "^5.10.0",

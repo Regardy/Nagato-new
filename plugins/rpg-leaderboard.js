@@ -9,7 +9,7 @@
 jangan hapus wm ini banggg
 
 */
-import { areJidsSameUser } from '@itsliaaa/baileys'
+import { areJidsSameUser } from 'baileys'
 
 Array.prototype.getRandom = function () {
   return this[Math.floor(Math.random() * this.length)]

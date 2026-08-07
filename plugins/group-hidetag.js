@@ -1,4 +1,4 @@
-import { generateWAMessageFromContent } from '@itsliaaa/baileys'
+import { generateWAMessageFromContent } from 'baileys'
 
 let handler = async (m, { conn, text, participants, usedPrefix, command }) => {
     let q = m.quoted ? m.quoted : m

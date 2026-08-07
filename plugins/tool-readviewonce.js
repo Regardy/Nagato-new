@@ -1,4 +1,4 @@
-import { downloadContentFromMessage } from '@itsliaaa/baileys'
+import { downloadContentFromMessage } from 'baileys'
 
 let handler = async (m, { conn }) => {
   if (!m.quoted) throw 'Send/Reply Images with the caption *.readviewonve*'

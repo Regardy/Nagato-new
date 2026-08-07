@@ -1,5 +1,5 @@
 import { smsg } from './lib/simple.js';
-import { generateWAMessageFromContent, proto } from '@itsliaaa/baileys'
+import { generateWAMessageFromContent, proto } from 'baileys'
 import { format } from 'util';
 import { fileURLToPath } from 'url';
 import path from 'path';
@@ -37,10 +37,7 @@ const findParticipant = (participants = [], jid = '') => {
   }) || {}
 }
 
-/**
- * Handle messages upsert
- * @param {import('@itsliaaa/baileys').BaileysEventMap<unknown>['messages.upsert']} chatUpdate
- */
+
 export async function handler(chatUpdate) {
 	if (!chatUpdate) return;
 	this.pushMessage(chatUpdate.messages).catch(console.error);

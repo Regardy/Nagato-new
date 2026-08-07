@@ -1,4 +1,4 @@
-import { areJidsSameUser } from '@itsliaaa/baileys'
+import { areJidsSameUser } from 'baileys'
 let handler = async (m, { conn, participants }) => {
     let users = m.mentionedJid.filter(u => !areJidsSameUser(u, conn.user.id))
      let user = m.mentionedJid && m.mentionedJid[0]

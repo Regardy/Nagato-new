@@ -8,7 +8,7 @@ Note : Gpp kalian ambil plugin nya tapi jan hapus wm bg :v ;(
 */
 
 import fetch from 'node-fetch';
-import baileys from '@itsliaaa/baileys';
+import baileys from 'baileys';
 const { proto } = baileys;
 import '../config.js';
 
