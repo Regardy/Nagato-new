@@ -72,7 +72,7 @@ const connectionOptions = {
 	},
 	version,
 	logger: pino({ level: 'silent' }),
-	browser: Browsers.ubuntu('Edge'),
+	browser: Browsers.ubuntu('Chrome'),
 	generateHighQualityLinkPreview: true,
 	syncFullHistory: false,
 	shouldSyncHistoryMessage: () => false,
@@ -85,22 +85,23 @@ const connectionOptions = {
 
 global.conn = makeWASocket(connectionOptions);
 
-if (fs.existsSync('./sessions/creds.json') && !conn.authState.creds.registered) {
-	console.log(chalk.yellow('-- WARNING: creds.json is broken, please delete it first --'));
-	//fs.rmSync('./sessions', { recursive: true, force: true })
-	process.exit(0);
-}
-
 if (!conn.authState.creds.registered) {
 	console.log(chalk.bgWhite(chalk.blue('Generating code...')));
 	setTimeout(async () => {
 		try {
-			let code = await conn.requestPairingCode(global.pairingNumber);
+			let phoneNumber = (global.pairingNumber || global.pairing || '').replace(/[^0-9]/g, '');
+			if (!phoneNumber) {
+				console.log(chalk.red('❌ Error: global.pairingNumber belum diisi dengan benar di config.js!'));
+				return;
+			}
+			let code = await conn.requestPairingCode(phoneNumber);
 			code = code?.match(/.{1,4}/g)?.join('-') || code;
 			console.log(chalk.black(chalk.bgGreen(`Your Pairing Code : `)), chalk.black(chalk.white(code)));
 		} catch (e) {
-			console.log(e);
-			parentPort.postMessage('restart');
+			console.error('❌ Error requesting pairing code:', e);
+			if (process.send) {
+				process.send('reset');
+			}
 		}
 	}, 3000);
 }
