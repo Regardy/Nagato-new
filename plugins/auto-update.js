@@ -8,9 +8,12 @@
  */
 import { exec } from 'child_process'
 import { promisify } from 'util'
+import { fileURLToPath } from 'url'
+import { dirname } from 'path'
 
 const execAsync = promisify(exec)
-const CWD = process.cwd()
+// root repo = dirname dari folder plugins/ (lokasi file ini), kebal dari beda CWD
+const CWD = dirname(dirname(fileURLToPath(import.meta.url)))
 
 const POLL_INTERVAL = 3 * 60 * 1000   // cek github tiap 3 menit
 const DELAY_NOTIFY = 5 * 60 * 1000    // notify 5 menit sebelum update
