@@ -55,6 +55,7 @@ export async function handler(chatUpdate) {
 		if (!m.message) return
 		if (m.key.fromMe) return
 		if (m.isBaileys) return
+		if (global.autoUpdateSilent) return // bot diam 2 menit saat auto update
 
 		// ========================================================
 		// 🔓 BRUTE-FORCE EXTRACTOR TOMBOL MODERN (FIX NO-ERROR & NO-DOUBLE)
