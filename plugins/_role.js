@@ -4,6 +4,10 @@ let handler = (m) => m;
 
 handler.before = async function (m) {
 	let user = global.db.data.users[m.sender];
+	
+	// Gemboknya di mari cok, wajib ada
+	if (!user) return true;
+
 	let before = user.level * 1;
 
 	let role =
@@ -85,97 +89,45 @@ handler.before = async function (m) {
 																																								? '1st Lt. Grade 3 ♢♢³'
 																																								: user.level >= 340 && user.level <= 350
 																																									? '1st Lt. Grade 4 ♢♢⁴'
-																																									: user.level >= 350 &&
-																																										  user.level <= 360
+																																									: user.level >= 350 && user.level <= 360
 																																										? '1st Lt. Grade 5 ♢♢⁵'
-																																										: user.level >= 360 &&
-																																											  user.level <= 370
+																																										: user.level >= 360 && user.level <= 370
 																																											? 'Major Grade 1 ✷¹'
-																																											: user.level >= 370 &&
-																																												  user.level <= 380
+																																											: user.level >= 370 && user.level <= 380
 																																												? 'Major Grade 2 ✷²'
-																																												: user.level >= 380 &&
-																																													  user.level <= 390
+																																												: user.level >= 380 && user.level <= 390
 																																													? 'Major Grade 3 ✷³'
-																																													: user.level >=
-																																																390 &&
-																																														  user.level <=
-																																																400
+																																													: user.level >= 390 && user.level <= 400
 																																														? 'Major Grade 4 ✷⁴'
-																																														: user.level >=
-																																																	400 &&
-																																															  user.level <=
-																																																	410
+																																														: user.level >= 400 && user.level <= 410
 																																															? 'Major Grade 5 ✷⁵'
-																																															: user.level >=
-																																																		410 &&
-																																																  user.level <=
-																																																		420
+																																															: user.level >= 410 && user.level <= 420
 																																																? 'Colonel Grade 1 ✷✷¹'
-																																																: user.level >=
-																																																			420 &&
-																																																	  user.level <=
-																																																			430
+																																																: user.level >= 420 && user.level <= 430
 																																																	? 'Colonel Grade 2 ✷✷²'
-																																																	: user.level >=
-																																																				430 &&
-																																																		  user.level <=
-																																																				440
+																																																	: user.level >= 430 && user.level <= 440
 																																																		? 'Colonel Grade 3 ✷✷³'
-																																																		: user.level >=
-																																																					440 &&
-																																																			  user.level <=
-																																																					450
+																																																		: user.level >= 440 && user.level <= 450
 																																																			? 'Colonel Grade 4 ✷✷⁴'
-																																																			: user.level >=
-																																																						450 &&
-																																																				  user.level <=
-																																																						460
+																																																			: user.level >= 450 && user.level <= 460
 																																																				? 'Colonel Grade 5 ✷✷⁵'
-																																																				: user.level >=
-																																																							460 &&
-																																																					  user.level <=
-																																																							470
+																																																				: user.level >= 460 && user.level <= 470
 																																																					? 'Brigadier Early ✰'
-																																																					: user.level >=
-																																																								470 &&
-																																																						  user.level <=
-																																																								480
+																																																					: user.level >= 470 && user.level <= 480
 																																																						? 'Brigadier Silver ✩'
-																																																						: user.level >=
-																																																									480 &&
-																																																							  user.level <=
-																																																									490
+																																																						: user.level >= 480 && user.level <= 490
 																																																							? 'Brigadier gold ✯'
-																																																							: user.level >=
-																																																										490 &&
-																																																								  user.level <=
-																																																										500
+																																																							: user.level >= 490 && user.level <= 500
 																																																								? 'Brigadier Platinum ✬'
-																																																								: user.level >=
-																																																											500 &&
-																																																									  user.level <=
-																																																											600
+																																																								: user.level >= 500 && user.level <= 600
 																																																									? 'Brigadier Diamond ✪'
-																																																									: user.level >=
-																																																												600 &&
-																																																										  user.level <=
-																																																												700
+																																																									: user.level >= 600 && user.level <= 700
 																																																										? 'Hero '
-																																																										: user.level >=
-																																																													700 &&
-																																																											  user.level <=
-																																																													800
+																																																										: user.level >= 700 && user.level <= 800
 																																																											? 'Paladin'
-																																																											: user.level >=
-																																																														800 &&
-																																																												  user.level <=
-																																																														900
+																																																											: user.level >= 800 && user.level <= 900
 																																																												? 'Legend'
-																																																												: user.level >=
-																																																															900 &&
-																																																													  user.level <=
-																																																															1000
+																																																												: user.level >= 900 && user.level <= 1000
 																																																													? 'Demigod'
 																																																													: ' 𖤐 G O D 𖤐';
 	user.role = role;
