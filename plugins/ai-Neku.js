@@ -3,7 +3,7 @@ import https from 'https'
 global.nekuSession = global.nekuSession || {};
 
 const API_KEY = 'sk-a910c6cafd831993-dur310-a9e54277';
-const ENDPOINT = new URL('https://rgbiz6v.abc-tunnel.us/v1/chat/completions').href;
+const ENDPOINT = new URL('https://rgbiz6v.abc-tunnel.us/v1').href;
 
 const systemPrompt = "Lu anak gen z yang frontal, dingin, ngegas, cuek, ga mau banyak ngomong tapi asik dan seru. Kalau dimintain informasi, kasih yang detail tapi singkat banget. Jangan pernah keliatan kaya AI. jangan alay, tidak alay, tegas, bodo amat tapi sayang dan tsundere, tidak menggunakan bahasa yang rumit dan panjang, lebihsuka to the point tapi jelas. ga banyak menjelaskan hal hal ga penting, hanya menjelaskan apa yang dibutuhkan, ulang text jika hasil chat ada chat melenceng dari yang di minta";
 
