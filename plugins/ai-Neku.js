@@ -1,3 +1,5 @@
+import https from 'https'
+
 global.nekuSession = global.nekuSession || {};
 
 const API_KEY = 'sk-a910c6cafd831993-dur310-a9e54277';
