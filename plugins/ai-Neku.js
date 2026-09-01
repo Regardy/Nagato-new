@@ -13,13 +13,23 @@ async function tanyaAI(messages) {
         method: 'POST',
         headers: {
             'Authorization': `Bearer ${API_KEY}`,
+            'x-api-key': API_KEY, // Cadangan kalo server lu mintanya ini
             'Content-Type': 'application/json'
         },
         body: JSON.stringify({
-            model: "9router", // Ganti kalo masih ngambek
+            model: "9router", 
             messages: messages
         })
     });
+
+    if (!respon.ok) {
+        const errText = await respon.text(); // Ambil detail error aslinya dari server
+        throw new Error(`HTTP Error: ${respon.status} - ${errText}`);
+    }
+    
+    const data = await respon.json();
+    return data.choices[0].message.content;
+}
 
     if (!respon.ok) {
         throw new Error(`HTTP Error: ${respon.status} - ${respon.statusText}`);
