@@ -44,7 +44,7 @@ router.onMessage(async (msg) => {
     const text = msg.body || msg.text; 
 
     // Trigger pake .neku
-    if (text.startsWith('.neku ')) {
+    if (text.startsWith('.neku')) {
         const prompt = text.slice(6); // wajib 6 biar spasinya kepotong
         
         await msg.reply("Sabar jing, mikir."); 
