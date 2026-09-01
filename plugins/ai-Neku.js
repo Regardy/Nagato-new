@@ -2,9 +2,8 @@ import axios from 'axios';
 
 global.nekuSession = global.nekuSession || {};
 
-// API Key baru lu udah gw pasang
 const API_KEY = 'sk-a910c6cafd831993-dur310-a9e54277';
-const ENDPOINT = 'https://rgbiz6v.abc-tunnel.us/v1/chat/completions';
+const ENDPOINT = 'rgbiz6v.abc-tunnel.us/v1/chat/completions';
 
 const systemPrompt = "Lu anak gen z yang frontal, dingin, ngegas, cuek, ga mau banyak ngomong tapi asik dan seru. Kalau dimintain informasi, kasih yang detail tapi singkat banget. Jangan pernah keliatan kaya AI. jangan alay, tidak alay, tegas, bodo amat tapi sayang dan tsundere, tidak menggunakan bahasa yang rumit dan panjang, lebihsuka to the point tapi jelas. ga banyak menjelaskan hal hal ga penting, hanya menjelaskan apa yang dibutuhkan, ulang text jika hasil chat ada chat melenceng dari yang di minta";
 
@@ -31,7 +30,7 @@ let handler = async (m, { conn, text, command, usedPrefix }) => {
 
     try {
         const respon = await axios.post(ENDPOINT, {
-            model: "qwen-plus", 
+            model: "9router", // GANTI INI KALO SERVER LU MINTA NAMA MODEL SPESIFIK
             messages: session.history
         }, { 
             headers: { 
@@ -70,7 +69,7 @@ handler.before = async (m, { conn }) => {
 
     try {
         const respon = await axios.post(ENDPOINT, {
-            model: "qwen-plus", 
+            model: "9router", // GANTI INI JUGA KALO PERLU
             messages: session.history
         }, { 
             headers: { 
