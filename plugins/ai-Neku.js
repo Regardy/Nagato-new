@@ -41,11 +41,19 @@ async function tanyaAI(pesanUser) {
 // Cara pasang di 9router / handler WA lu
 // Misal trigger botnya pake awalan "!ai"
 router.onMessage(async (msg) => {
-    const text = msg.body || msg.text; 
+    // 1. BUKA KOMEN INI BUAT NGECEK ISI MSG DI TERMINAL
+    // console.log(JSON.stringify(msg, null, 2)); 
 
-    // Trigger pake .neku
-    if (text.startsWith('.neku')) {
-        const prompt = text.slice(6); // wajib 6 biar spasinya kepotong
+    // 2. Ambil teks dari berbagai kemungkinan path (sesuaiin sama hasil console.log lu nanti)
+    const rawText = msg.body || msg.text || msg.message?.conversation || msg.message?.extendedTextMessage?.text || ""; 
+    
+    if (!rawText) return; // Kalo yang dikirim stiker/gambar/kosong, skip aja gausah panik
+
+    // Bikin huruf kecil semua khusus buat ngecek trigger
+    const textLower = rawText.toLowerCase();
+
+    if (textLower.startsWith('.neku ')) {
+        const prompt = rawText.slice(6); // Pake rawText biar huruf gede-kecil di pertanyaan ga rusak
         
         await msg.reply("Sabar jing, mikir."); 
         
