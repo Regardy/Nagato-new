@@ -41,13 +41,13 @@ async function tanyaAI(pesanUser) {
 // Cara pasang di 9router / handler WA lu
 // Misal trigger botnya pake awalan "!ai"
 router.onMessage(async (msg) => {
-    const text = msg.body || msg.text; // Sesuaikan sama object message bot lu
+    const text = msg.body || msg.text; 
 
-    if (text.startsWith('!ai ')) {
-        const prompt = text.slice(4); // motong "!ai "
+    // Trigger pake .neku
+    if (text.startsWith('.neku ')) {
+        const prompt = text.slice(6); // wajib 6 biar spasinya kepotong
         
-        // Kasih loading bentar biar ga dikira mati
-        await msg.reply("Bentar, mikir dulu..."); 
+        await msg.reply("Sabar jing, mikir."); 
         
         const balasan = await tanyaAI(prompt);
         await msg.reply(balasan);
