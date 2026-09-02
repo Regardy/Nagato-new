@@ -10,12 +10,12 @@ async function tanyaAI(messages) {
         method: 'POST',
         headers: {
             'Authorization': `Bearer ${API_KEY}`,
-            'HTTP-Referer': 'https://github.com/neku', // OpenRouter kadang wajibin ini
+            'HTTP-Referer': 'https://github.com/itsnekukl', // OpenRouter kadang wajibin ini
             'X-Title': 'NekuBot',
             'Content-Type': 'application/json'
         },
         body: JSON.stringify({
-            model: "openrouter/z-ai/glm-5.2:free", // Pastiin ini udah bener
+            model: "openrouter/cohere/north-mini-code:free", // Pastiin ini udah bener
             messages: messages,
             stream: false // Wajib ditambahin biar server ga ngirim format nyicil
         })
