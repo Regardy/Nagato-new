@@ -15,7 +15,7 @@ async function tanyaAI(messages) {
             'Content-Type': 'application/json'
         },
         body: JSON.stringify({
-            model: "openrouter/cohere/north-mini-code:free", // Pastiin ini udah bener
+            model: "openrouter/google/gemma-4-31b-it:free", // Pastiin ini udah bener
             messages: messages,
             stream: false // Wajib ditambahin biar server ga ngirim format nyicil
         })
