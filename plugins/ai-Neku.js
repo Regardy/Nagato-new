@@ -10,7 +10,8 @@ async function tanyaAI(messages) {
         method: 'POST',
         headers: {
             'Authorization': `Bearer ${API_KEY}`,
-            'x-api-key': API_KEY, 
+            'HTTP-Referer': 'https://github.com/neku', // OpenRouter kadang wajibin ini
+            'X-Title': 'NekuBot',
             'Content-Type': 'application/json'
         },
         body: JSON.stringify({
