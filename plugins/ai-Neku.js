@@ -15,7 +15,7 @@ async function tanyaAI(messages) {
             'Content-Type': 'application/json'
         },
         body: JSON.stringify({
-            model: "openrouter/google/gemma-4-31b-it:free", // Pastiin ini udah bener
+            model: "gemini/gemini-3.7-flash", // Pastiin ini udah bener
             messages: messages,
             stream: false // Wajib ditambahin biar server ga ngirim format nyicil
         })
