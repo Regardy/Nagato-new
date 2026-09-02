@@ -14,20 +14,26 @@ async function tanyaAI(messages) {
             'Content-Type': 'application/json'
         },
         body: JSON.stringify({
-            model: "openrouter/cohere/north-mini-code:free", 
-            messages: messages
+            model: "openrouter/z-ai/glm-5.2:free", // Pastiin ini udah bener
+            messages: messages,
+            stream: false // Wajib ditambahin biar server ga ngirim format nyicil
         })
     });
 
+    const rawText = await respon.text(); // Ambil teks mentahnya dulu biar aman
+
     if (!respon.ok) {
-        const errText = await respon.text(); 
-        throw new Error(`HTTP Error: ${respon.status} - ${errText}`);
+        throw new Error(`HTTP Error: ${respon.status} - ${rawText}`);
     }
     
-    const data = await respon.json();
-    return data.choices[0].message.content;
+    try {
+        const data = JSON.parse(rawText);
+        return data.choices[0].message.content;
+    } catch (e) {
+        console.error("ISI TEKS SAMPAH DARI SERVER LU:", rawText);
+        throw new Error(`Server lu ngirim JSON cacat njir. Cek console log/terminal!`);
+    }
 }
-
 function updateSession(conn, chat, sender, role, content) {
     if (!global.nekuSession[sender]) {
         global.nekuSession[sender] = {
