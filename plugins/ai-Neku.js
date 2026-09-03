@@ -1,4 +1,5 @@
 global.nekuSession = global.nekuSession || {};
+global.nekuGroupStatus = global.nekuGroupStatus || {}; // Tempat nyimpen status ON/OFF grup
 
 const API_KEY = 'sk-a910c6cafd831993-dur310-a9e54277';
 const ENDPOINT = 'https://rgbiz6v.abc-tunnel.us/v1/chat/completions';
@@ -10,18 +11,18 @@ async function tanyaAI(messages) {
         method: 'POST',
         headers: {
             'Authorization': `Bearer ${API_KEY}`,
-            'HTTP-Referer': 'https://github.com/itsnekukl', // OpenRouter kadang wajibin ini
+            'HTTP-Referer': 'https://github.com/itsnekukl',
             'X-Title': 'NekuBot',
             'Content-Type': 'application/json'
         },
         body: JSON.stringify({
-            model: "gemini/gemini-3.7-flash", // Pastiin ini udah bener
+            model: "gemini/gemini-3.7-flash", 
             messages: messages,
-            stream: false // Wajib ditambahin biar server ga ngirim format nyicil
+            stream: false 
         })
     });
 
-    const rawText = await respon.text(); // Ambil teks mentahnya dulu biar aman
+    const rawText = await respon.text(); 
 
     if (!respon.ok) {
         throw new Error(`HTTP Error: ${respon.status} - ${rawText}`);
@@ -35,6 +36,7 @@ async function tanyaAI(messages) {
         throw new Error(`Server lu ngirim JSON cacat njir. Cek console log/terminal!`);
     }
 }
+
 function updateSession(conn, chat, sender, role, content) {
     if (!global.nekuSession[sender]) {
         global.nekuSession[sender] = {
@@ -50,15 +52,28 @@ function updateSession(conn, chat, sender, role, content) {
     session.timer = setTimeout(() => {
         if (global.nekuSession[sender]) {
             delete global.nekuSession[sender];
-            conn.sendMessage(chat, { text: `🔴 Udah 5 menit, sesi gw matiin. Ketik .neku lagi kalo mau ngobrol.` }).catch(() => {});
+            conn.sendMessage(chat, { text: `🔴 Udah 15 menit, sesi gw matiin. Ketik .neku lagi kalo mau ngobrol.` }).catch(() => {});
         }
-    }, 5 * 60 * 1000);
+    }, 15 * 60 * 1000);
 
     return session;
 }
 
-let handler = async (m, { conn, text, command, usedPrefix }) => {
-    if (m.isGroup) return m.reply('Kaga nerima chat di grup gw. PC aja.');
+let handler = async (m, { conn, text, command, usedPrefix, isAdmin, isOwner }) => {
+    let chat = m.chat;
+
+    // FITUR ADMIN: Turn ON/OFF AI di grup
+    if (m.isGroup && (text === 'on' || text === 'off')) {
+        if (!isAdmin && !isOwner) return m.reply('Cuma admin atau owner yang bisa ngatur AI di grup ini, lu siapa njir?');
+        global.nekuGroupStatus[chat] = (text === 'on');
+        return m.reply(`🤖 AI udah di-${text === 'on' ? 'aktifin' : 'matiin'} buat grup ini.`);
+    }
+
+    // Blokir chat grup kalo statusnya belom di-ON-in
+    if (m.isGroup && !global.nekuGroupStatus[chat]) {
+        return m.reply('AI belom diaktifin di grup ini njir. Suruh admin ketik .neku on dulu.');
+    }
+
     if (!text) return m.reply(`Teksnya mana njir? Contoh: ${usedPrefix}${command} halo`);
 
     await conn.sendMessage(m.chat, { react: { text: '⏳', key: m.key } });
@@ -75,7 +90,11 @@ let handler = async (m, { conn, text, command, usedPrefix }) => {
 };
 
 handler.before = async (m, { conn }) => {
-    if (m.isGroup || m.isBaileys || m.fromMe || !m.text || m.text.match(/^[./#!]/)) return false;
+    // Abaikan chat yang bukan reply ke bot
+    if (m.isBaileys || m.fromMe || !m.text || m.text.match(/^[./#!]/)) return false;
+    
+    // Kalo di grup tapi AI statusnya mati, cuekin aja
+    if (m.isGroup && !global.nekuGroupStatus[m.chat]) return false;
     
     let session = global.nekuSession[m.sender];
     if (!session || !m.quoted) return false;
@@ -97,7 +116,7 @@ handler.before = async (m, { conn }) => {
     return true;
 };
 
-handler.help = ['neku <teks>'];
+handler.help = ['neku <teks/on/off>'];
 handler.tags = ['ai'];
 handler.command = ['neku'];
 export default handler;
