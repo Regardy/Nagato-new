@@ -37,7 +37,7 @@ try {
         console.log('Config loaded');
     } else {
         console.log('config.js tidak ditemukan! Membuat default...');
-);
+
     }
 } catch (e) {
     console.log('Error loading config:', e.message);
