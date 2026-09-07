@@ -21,11 +21,10 @@ console.log('🐾 Starting...');
 import { execSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
-import { fileURLToPath } from 'url';
 
 // Menentukan __dirname untuk lingkungan ESM
 const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+const __lk = path.dirname(__filename);
 
 // Konfigurasi Repository & Identitas Git
 const REPO_URL = "https://Regardy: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@github.com/Regardy/Nagato-new.git"; // Ganti dengan URL bertoken kamu
@@ -35,7 +34,7 @@ const GIT_EMAIL = "regaf5780@gmail.com";
 function ensureGitSetup() {
   try {
     // 1. Cek apakah folder .git sudah ada
-    if (!fs.existsSync(path.join(__dirname, '.git'))) {
+    if (!fs.existsSync(path.join(__lk, '.git'))) {
       console.log('[GitSetup] Folder .git tidak ditemukan. Memulai setup awal Git...');
       execSync('git init', { stdio: 'inherit' });
       execSync(`git remote add origin ${REPO_URL}`, { stdio: 'inherit' });
@@ -48,7 +47,7 @@ function ensureGitSetup() {
     execSync(`git config user.name "${GIT_NAME}"`);
     execSync(`git config user.email "${GIT_EMAIL}"`);
     
-    if (fs.existsSync(path.join(__dirname, 'database.json'))) {
+    if (fs.existsSync(path.join(__lk, 'database.json'))) {
       execSync('git update-index --assume-unchanged database.json', { stdio: 'ignore' });
     }
 
