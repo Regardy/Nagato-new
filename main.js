@@ -72,7 +72,7 @@ const connectionOptions = {
 	},
 	version,
 	logger: pino({ level: 'silent' }),
-	browser: Browsers.ubuntu('Edge'),
+	browser: ['Mac OS', 'Chrome', '121.0.6167.160'],
 	generateHighQualityLinkPreview: true,
 	syncFullHistory: false,
 	shouldSyncHistoryMessage: () => false,
@@ -92,17 +92,17 @@ if (fs.existsSync('./sessions/creds.json') && !conn.authState.creds.registered) 
 }
 
 if (!conn.authState.creds.registered) {
-	console.log(chalk.bgWhite(chalk.blue('Generating code...')));
+	console.log(chalk.bgWhite(chalk.blue('Generating code... Mohon tunggu sebentar')));
 	setTimeout(async () => {
 		try {
+			// Langsung panggil global.pairingNumber
 			let code = await conn.requestPairingCode(global.pairingNumber);
 			code = code?.match(/.{1,4}/g)?.join('-') || code;
-			console.log(chalk.black(chalk.bgGreen(`Your Pairing Code : `)), chalk.black(chalk.white(code)));
+			console.log(chalk.black(chalk.bgGreen(` Your Pairing Code : `)), chalk.black(chalk.white(` ${code} `)));
 		} catch (e) {
-			console.log(e);
-			parentPort.postMessage('restart');
+			console.log(chalk.red('Gagal meminta pairing code:'), e?.message || e);
 		}
-	}, 3000);
+	}, 6000); // Delay dinaikkan ke 6 detik agar koneksi socket stabil dulu
 }
 
 if (global.db) {
@@ -143,18 +143,19 @@ async function connectionUpdate(update) {
     console.log(chalk.yellow('Menunggu Pesan Baru'))
   }
 
-  if (connection == 'close') {
-    console.log(chalk.red('⏱️ Koneksi terputus & mencoba menyambung ulang...'))
-  }
 
-  if (
-    lastDisconnect &&
-    lastDisconnect.error &&
-    lastDisconnect.error.output &&
-    lastDisconnect.error.output.payload
-  ) {
-    console.log(chalk.red(lastDisconnect.error.output.payload.message))
-    await global.reloadHandler(true)
+
+if (connection === 'close') {
+    const statusCode = lastDisconnect?.error?.output?.statusCode
+    console.log(chalk.red(`⏱️ Koneksi terputus (Status: ${statusCode})`))
+    
+    // Hanya reconnect jika SUDAH terdaftar/pernah login sebelumnya
+    if (conn.authState.creds.registered) {
+      console.log(chalk.yellow('Mencoba menyambung ulang...'))
+      await global.reloadHandler(true)
+    } else {
+      console.log(chalk.red('Gagal pairing. Silakan restart bot manual dan coba lagi.'))
+    }
   }
 
   if (global.db.data == null) {
