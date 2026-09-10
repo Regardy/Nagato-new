@@ -1,12 +1,21 @@
 global.nekuSession = global.nekuSession || {};
-global.nekuGroupStatus = global.nekuGroupStatus || {}; // Tempat nyimpen status ON/OFF grup
+global.nekuGroupStatus = global.nekuGroupStatus || {}; 
 
 const API_KEY = 'sk-a910c6cafd831993-dur310-a9e54277';
 const ENDPOINT = 'https://rgbiz6v.abc-tunnel.us/v1/chat/completions';
 
+// List model yang lu pake, kalo user ga masukin model, defaultnya yang pertama
+const defaultModel = "ag/gemini-3.7-flash-medium";
+const supportedModels = [
+    "ag/gemini-3.7-flash-medium",
+    "ag/gemini-3.6-flash-medium",
+    "ag/gemini-3.6-flash-high",
+    "openrouter/minimax/minimax-m3:free"
+];
+
 const systemPrompt = "Lu anak gen z yang frontal, dingin, ngegas, cuek, ga mau banyak ngomong tapi asik dan seru. Kalau dimintain informasi, kasih yang detail tapi singkat banget. Jangan pernah keliatan kaya AI. jangan alay, tidak alay, tegas, bodo amat tapi sayang dan tsundere, tidak menggunakan bahasa yang rumit dan panjang, lebihsuka to the point tapi jelas. ga banyak menjelaskan hal hal ga penting, hanya menjelaskan apa yang dibutuhkan, ulang text jika hasil chat ada chat melenceng dari yang di minta";
 
-async function tanyaAI(messages) {
+async function tanyaAI(messages, modelToUse) {
     const respon = await fetch(ENDPOINT, {
         method: 'POST',
         headers: {
@@ -16,7 +25,7 @@ async function tanyaAI(messages) {
             'Content-Type': 'application/json'
         },
         body: JSON.stringify({
-            model: "gemini/gemini-3.7-flash", 
+            model: modelToUse || defaultModel, 
             messages: messages,
             stream: false 
         })
@@ -41,7 +50,8 @@ function updateSession(conn, chat, sender, role, content) {
     if (!global.nekuSession[sender]) {
         global.nekuSession[sender] = {
             history: [{ role: "system", content: systemPrompt }],
-            timer: null
+            timer: null,
+            model: defaultModel // Simpen model yang lagi dipake di sesi
         };
     }
     
@@ -62,25 +72,36 @@ function updateSession(conn, chat, sender, role, content) {
 let handler = async (m, { conn, text, command, usedPrefix, isAdmin, isOwner }) => {
     let chat = m.chat;
 
-    // FITUR ADMIN: Turn ON/OFF AI di grup
     if (m.isGroup && (text === 'on' || text === 'off')) {
         if (!isAdmin && !isOwner) return m.reply('Cuma admin atau owner yang bisa ngatur AI di grup ini, lu siapa njir?');
         global.nekuGroupStatus[chat] = (text === 'on');
         return m.reply(`🤖 AI udah di-${text === 'on' ? 'aktifin' : 'matiin'} buat grup ini.`);
     }
 
-    // Blokir chat grup kalo statusnya belom di-ON-in
     if (m.isGroup && !global.nekuGroupStatus[chat]) {
         return m.reply('AI belom diaktifin di grup ini njir. Suruh admin ketik .neku on dulu.');
     }
 
-    if (!text) return m.reply(`Teksnya mana njir? Contoh: ${usedPrefix}${command} halo`);
+    if (!text) return m.reply(`Teksnya mana njir?\n\nContoh biasa: ${usedPrefix}${command} halo\nContoh ganti model: ${usedPrefix}${command} openrouter/minimax/minimax-m3:free halo\n\nModel yg ada:\n${supportedModels.join('\n')}`);
 
     await conn.sendMessage(m.chat, { react: { text: '⏳', key: m.key } });
 
     try {
-        let session = updateSession(conn, m.chat, m.sender, "user", text);
-        let balesan = await tanyaAI(session.history);
+        // Cek apakah ada nama model di awal inputan user
+        let args = text.split(" ");
+        let firstWord = args[0];
+        let chosenModel = defaultModel;
+        let actualPrompt = text;
+
+        if (supportedModels.includes(firstWord)) {
+            chosenModel = firstWord;
+            actualPrompt = args.slice(1).join(" "); // Buang nama model dari prompt aslinya
+        }
+
+        let session = updateSession(conn, m.chat, m.sender, "user", actualPrompt);
+        session.model = chosenModel; // Update model di session
+        
+        let balesan = await tanyaAI(session.history, session.model);
         updateSession(conn, m.chat, m.sender, "assistant", balesan);
         m.reply(balesan);
     } catch (error) {
@@ -90,10 +111,8 @@ let handler = async (m, { conn, text, command, usedPrefix, isAdmin, isOwner }) =
 };
 
 handler.before = async (m, { conn }) => {
-    // Abaikan chat yang bukan reply ke bot
     if (m.isBaileys || m.fromMe || !m.text || m.text.match(/^[./#!]/)) return false;
     
-    // Kalo di grup tapi AI statusnya mati, cuekin aja
     if (m.isGroup && !global.nekuGroupStatus[m.chat]) return false;
     
     let session = global.nekuSession[m.sender];
@@ -106,7 +125,9 @@ handler.before = async (m, { conn }) => {
 
     try {
         session = updateSession(conn, m.chat, m.sender, "user", m.text);
-        let balesan = await tanyaAI(session.history);
+        
+        // Pake model yang udah kesimpen di session sebelumnya
+        let balesan = await tanyaAI(session.history, session.model);
         updateSession(conn, m.chat, m.sender, "assistant", balesan);
         m.reply(balesan);
     } catch (error) {
@@ -116,7 +137,7 @@ handler.before = async (m, { conn }) => {
     return true;
 };
 
-handler.help = ['neku <teks/on/off>'];
+handler.help = ['neku <model/teks/on/off>'];
 handler.tags = ['ai'];
 handler.command = ['neku'];
 export default handler;
