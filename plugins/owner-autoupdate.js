@@ -10,13 +10,14 @@ const REPO = path.join(__dirname, '..')
 const state = {
   conn: null,
   enabled: true,
-  intervalMin: 3,   // cek github tiap 3 menit
-  notifyMin: 5,      // notif 5 menit sebelum pull
-  delayMin: 10,      // pull 10 menit setelah update terlihat
-  silentMs: 2 * 60 * 1000, // bot diam 2 menit selama/setelah pull
+  intervalMin: 3,
+  notifyMin: 5,
+  delayMin: 10,
+  silentMs: 2 * 60 * 1000,
   pending: false,
   checking: false,
   pendingTimer: null,
+  doPullTimer: null,
   watcher: null
 }
 
@@ -94,8 +95,9 @@ const checkUpdate = async () => {
     if (!local || !remote || local === remote || state.pending) return
     state.pending = true
     console.log('[autoupdate] Update terdeteksi! Notif dalam', state.delayMin - state.notifyMin, 'menit, pull dalam', state.delayMin, 'menit.')
+    
     state.pendingTimer = setTimeout(notify, Math.max(0, (state.delayMin - state.notifyMin)) * 60 * 1000)
-    setTimeout(doPull, state.delayMin * 60 * 1000)
+    state.doPullTimer = setTimeout(doPull, state.delayMin * 60 * 1000)
   } catch (e) {
     console.error('[autoupdate] cek gagal:', e.message)
   } finally {
@@ -121,18 +123,46 @@ const notify = async () => {
   }
 }
 
+// Fungsi memuat ulang plugin/file secara otomatis tanpa restart proses
+const reloadPlugins = async () => {
+  try {
+    if (global.reloadHandler) {
+      await global.reloadHandler(true)
+      return true
+    } else if (global.plugins) {
+      // Fallback reload manual jika global.plugins digunakan
+      for (const filename in global.plugins) {
+        if (!filename.endsWith('.js')) continue
+        const dir = path.join(__dirname, filename)
+        delete require.cache[dir]
+      }
+      return true
+    }
+  } catch (e) {
+    console.error('[autoupdate] Reload plugin gagal:', e.message)
+  }
+  return false
+}
+
 const doPull = async () => {
   state.pending = false
   clearTimeout(state.pendingTimer)
-  global.autoUpdateSilent = true // bot diam 2 menit biar pull aman
+  clearTimeout(state.doPullTimer)
+  global.autoUpdateSilent = true // bot diam selama jeda pull
   try {
     const ref = await branch()
     await git(['pull', 'origin', ref, '--ff-only'])
     const { stdout } = await git(['log', '--oneline', '-1'])
+    
+    // Panggil fungsi pemuatan ulang file
+    const reloaded = await reloadPlugins()
+
     await sendOwners(
       `*✅ UPDATE SELESAI*\n\n` +
       `\`${stdout.trim()}\`\n\n` +
-      `Bot tetap berjalan. Restart manual jika butuh pemuatan ulang penuh.`
+      (reloaded 
+        ? `🔄 File baru & plugin berhasil dimuat ulang otomatis!` 
+        : `⚠️ Pembaruan terunduh. Lakukan restart bot untuk menerapkan perubahan file.`)
     )
   } catch (e) {
     state.pending = false
@@ -160,10 +190,14 @@ const ensureWatcher = (conn) => {
 let handler = async (m, { conn, command, args }) => {
   ensureWatcher(conn)
 
-  if (/pull|update/i.test(command)) {
+  const cmd = command.toLowerCase()
+
+  // PERBAIKAN LOGIKA: Pastikan hanya memproses manual pull jika perintah murni 'pull' atau 'update'
+  if (cmd === 'pull' || cmd === 'update') {
     if (!(m.chat.endsWith('@s.whatsapp.net') || m.isGroup)) return
     state.pending = false
     clearTimeout(state.pendingTimer)
+    clearTimeout(state.doPullTimer)
     await m.reply('⏳ Memeriksa & pull pembaruan...')
     try {
       await git(['fetch', 'origin', '--quiet'])
@@ -180,6 +214,7 @@ let handler = async (m, { conn, command, args }) => {
     return
   }
 
+  // Bagian ini hanya akan berjalan jika command adalah 'autoupdate'
   const sub = (args[0] || '').toLowerCase()
   if (sub === 'on') {
     state.enabled = true
@@ -189,6 +224,7 @@ let handler = async (m, { conn, command, args }) => {
     state.enabled = false
     state.pending = false
     clearTimeout(state.pendingTimer)
+    clearTimeout(state.doPullTimer)
     m.reply('🚫 Auto update dimatikan.')
   } else if (sub === 'notify') {
     const n = parseInt(args[1])
