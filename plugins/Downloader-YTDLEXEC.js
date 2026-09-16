@@ -7,12 +7,11 @@ let handler = async (m, { conn, text, command, usedPrefix }) => {
 
     await conn.sendMessage(m.chat, { react: { text: '⏳', key: m.key } })
 
-    // Bikin folder tmp kalo belom ada
     if (!fs.existsSync('./tmp')) fs.mkdirSync('./tmp')
     let tmpFile = path.join('./tmp', `${Date.now()}.mp4`)
 
     try {
-        // 1. Ambil metadata dulu buat caption
+        // 1. Ambil info video
         let res = await youtubedl(text, {
             dumpSingleJson: true,
             noWarnings: true,
@@ -21,10 +20,10 @@ let handler = async (m, { conn, text, command, usedPrefix }) => {
 
         let deskripsi = res.description ? res.description.substring(0, 500) : 'Kaga ada deskripsinya'
 
-        // 2. Download videonya langsung ke VPS lokal (max 720p biar ga kegedean)
+        // 2. Maksa panggil codec H.264 (avc1) biar disukai WhatsApp
         await youtubedl(text, {
             output: tmpFile,
-            format: 'mp4[height<=720]/bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best',
+            format: 'bestvideo[vcodec^=avc1][height<=720]+bestaudio[acodec^=mp4a]/best[ext=mp4]/best',
             noWarnings: true,
             noCheckCertificates: true
         })
@@ -33,9 +32,9 @@ let handler = async (m, { conn, text, command, usedPrefix }) => {
 
         await conn.sendMessage(m.chat, { react: { text: '🚀', key: m.key } })
 
-        // 3. Kirim file fisik/buffer dari VPS ke WA
+        // 3. Kirim via path URL lokal, bukan Buffer mentah
         await conn.sendMessage(m.chat, { 
-            video: fs.readFileSync(tmpFile), 
+            video: { url: tmpFile }, 
             caption: `*JUDUL:* ${res.title}\n*DURASI:* ${res.duration} detik\n*LINK ORI:* ${text}\n\n*DESKRIPSI:*\n${deskripsi}`
         }, { quoted: m })
 
@@ -45,7 +44,7 @@ let handler = async (m, { conn, text, command, usedPrefix }) => {
         console.error(e)
         m.reply(`❌ Meledak njir: ${e.message}`)
     } finally {
-        // 4. Bersihin file tmp biar storage VPS lu kaga jebol
+        // 4. Hapus file tmp
         if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile)
     }
 }
