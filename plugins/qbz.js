@@ -2,8 +2,7 @@ import fetch from 'node-fetch'
 
 const VERCEL_BASE_URL = 'https://qobuz-dl-lilac.vercel.app'
 
-// Helper untuk ambil direct download link dari /api/download-music
-async function getAudioUrl(trackId, quality = 5) {
+async function getAudioUrl(trackId, quality = 6) {
   let url = `${VERCEL_BASE_URL}/api/download-music?track_id=${trackId}&quality=${quality}`
   let res = await fetch(url)
   let json = await res.json()
@@ -14,38 +13,55 @@ let handler = async (m, { conn, text, command }) => {
   await m.react('🎵')
 
   if (!text) {
-    return conn.reply(m.chat, `*Example :* .${command} NIKI Nicole`, m)
+    return conn.reply(
+      m.chat,
+      `*Penggunaan Command :*\n\n` +
+      `• *Lagu (Default 16-Bit):* .play <judul>\n` +
+      `• *Lagu (Hi-Res 24-Bit):* .play <judul> --24bit\n\n` +
+      `• *Album (Default 16-Bit):* .album <judul>\n` +
+      `• *Album (Hi-Res 24-Bit):* .album <judul> --24bit`,
+      m
+    )
   }
 
+  // Default quality 6 = 16-Bit FLAC
+  let quality = 6 
+  let cleanText = text
+
+  // Cek kalau user minta 24-Bit
+  if (text.includes('--24bit') || text.includes('--hires')) {
+    quality = 7 // 24-Bit Hi-Res FLAC
+    cleanText = text.replace(/--(24bit|hires)/i, '').trim()
+  }
+
+  let isAlbum = command === 'album'
+  let bitInfo = quality === 7 ? '24-Bit Hi-Res' : '16-Bit'
+
   // ==========================================
-  // 1. FITUR PLAY / QOBUZ (SINGLE TRACK BY NAME)
+  // 1. PLAY (SINGLE TRACK)
   // ==========================================
-  if (command === 'qobuz') {
+  if (!isAlbum) {
     try {
-      // Cari lagu di /api/get-music
-      let searchUrl = `${VERCEL_BASE_URL}/api/get-music?q=${encodeURIComponent(text)}&offset=0`
+      let searchUrl = `${VERCEL_BASE_URL}/api/get-music?q=${encodeURIComponent(cleanText)}&offset=0`
       let searchRes = await fetch(searchUrl)
       let searchJson = await searchRes.json()
 
       let tracks = searchJson?.data?.tracks?.items || searchJson?.tracks?.items
-      if (!tracks || tracks.length === 0) {
-        return conn.reply(m.chat, '❌ Lagu tidak ditemukan!', m)
-      }
+      if (!tracks || tracks.length === 0) return conn.reply(m.chat, '❌ Lagu tidak ditemukan!', m)
 
       let topTrack = tracks[0]
       let trackTitle = `${topTrack.title} - ${topTrack.performer?.name || 'Unknown'}`
 
-      await conn.reply(m.chat, `🎵 Ditemukan: *${trackTitle}*\n⏳ Memproses audio...`, m)
+      await conn.reply(m.chat, `🎵 *${trackTitle}*\n⚙️ Format: *FLAC ${bitInfo}*\n⏳ Memproses audio...`, m)
 
-      // Ambil link download MP3
-      let audioUrl = await getAudioUrl(topTrack.id, 5)
-      if (!audioUrl) return conn.reply(m.chat, '❌ Gagal mendapatkan link audio.', m)
+      let audioUrl = await getAudioUrl(topTrack.id, quality)
+      if (!audioUrl) return conn.reply(m.chat, '❌ Gagal mengambil link audio.', m)
 
-      // Kirim Audio ke Chat
+      // Dikirim sebagai document agar file FLAC tidak terkompresi WA
       await conn.sendMessage(m.chat, {
-        audio: { url: audioUrl },
-        mimetype: 'audio/mp4',
-        fileName: `${trackTitle}.mp3`
+        document: { url: audioUrl },
+        mimetype: 'audio/x-flac',
+        fileName: `${trackTitle}.flac`
       }, { quoted: m })
 
     } catch (err) {
@@ -55,54 +71,46 @@ let handler = async (m, { conn, text, command }) => {
   }
 
   // ==========================================
-  // 2. FITUR ALBUM (FULL TRACKLIST DOWNLOAD)
+  // 2. ALBUM
   // ==========================================
-  if (command === 'album') {
+  if (isAlbum) {
     try {
-      // Cari Album di /api/get-music
-      let searchUrl = `${VERCEL_BASE_URL}/api/get-music?q=${encodeURIComponent(text)}&offset=0`
+      let searchUrl = `${VERCEL_BASE_URL}/api/get-music?q=${encodeURIComponent(cleanText)}&offset=0`
       let searchRes = await fetch(searchUrl)
       let searchJson = await searchRes.json()
 
       let albums = searchJson?.data?.albums?.items || searchJson?.albums?.items
-      if (!albums || albums.length === 0) {
-        return conn.reply(m.chat, '❌ Album tidak ditemukan!', m)
-      }
+      if (!albums || albums.length === 0) return conn.reply(m.chat, '❌ Album tidak ditemukan!', m)
 
       let topAlbum = albums[0]
       let albumTitle = `${topAlbum.title} - ${topAlbum.artist?.name || 'Unknown'}`
 
-      await conn.reply(m.chat, `💿 Album Ditemukan: *${albumTitle}*\n⏳ Mengambil tracklist...`, m)
+      await conn.reply(m.chat, `💿 Album: *${albumTitle}*\n⚙️ Format: *FLAC ${bitInfo}*\n⏳ Mengambil tracklist...`, m)
 
-      // Ambil daftar track dari /api/get-album
       let albumDetailUrl = `${VERCEL_BASE_URL}/api/get-album?album_id=${topAlbum.id}`
       let albumRes = await fetch(albumDetailUrl)
       let albumJson = await albumRes.json()
 
       let tracks = albumJson?.data?.tracks?.items || albumJson?.tracks?.items
-      if (!tracks || tracks.length === 0) {
-        return conn.reply(m.chat, '❌ Tidak ada lagu di dalam album ini.', m)
-      }
+      if (!tracks || tracks.length === 0) return conn.reply(m.chat, '❌ Tidak ada lagu di album ini.', m)
 
-      await conn.reply(m.chat, `📦 Total *${tracks.length}* lagu. Mengirim satu per satu...`, m)
+      await conn.reply(m.chat, `📦 Total *${tracks.length}* lagu. Mengirim...`, m)
 
-      // Looping kirim per lagu
       for (let i = 0; i < tracks.length; i++) {
         let track = tracks[i]
         try {
-          let audioUrl = await getAudioUrl(track.id, 5)
+          let audioUrl = await getAudioUrl(track.id, quality)
 
           if (audioUrl) {
             await conn.sendMessage(m.chat, {
-              audio: { url: audioUrl },
-              mimetype: 'audio/mp4',
-              fileName: `${i + 1}. ${track.title}.mp3`
+              document: { url: audioUrl },
+              mimetype: 'audio/x-flac',
+              fileName: `${i + 1}. ${track.title}.flac`
             }, { quoted: m })
           }
 
-          // Delay 3 detik per lagu agar aman dari spam
+          // Delay 3 detik per lagu
           await new Promise(resolve => setTimeout(resolve, 3000))
-
         } catch (e) {
           console.error(`Gagal download track ${track.title}:`, e)
         }
@@ -115,9 +123,9 @@ let handler = async (m, { conn, text, command }) => {
   }
 }
 
-handler.help = ['qobuz', 'album']
-handler.tags = ['downloader', 'internet']
-handler.command = /^(play|qobuz|album)$/i
+handler.help = ['play', 'album']
+handler.tags = ['downloader']
+handler.command = /^(play|album)$/i
 handler.limit = true
 
 export default handler
