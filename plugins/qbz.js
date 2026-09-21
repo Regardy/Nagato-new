@@ -122,7 +122,7 @@ let handler = async (m, { conn, text, command }) => {
 
 handler.help = ['qobuz', 'album']
 handler.tags = ['downloader']
-handler.command = /^(play|album)$/i
+handler.command = /^(qobuz|album)$/i
 handler.limit = true
 
 export default handler
