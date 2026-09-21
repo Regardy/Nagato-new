@@ -16,8 +16,8 @@ let handler = async (m, { conn, text, command }) => {
     return conn.reply(
       m.chat,
       `*Penggunaan Command :*\n\n` +
-      `• *Lagu (Default 16-Bit):* .play <judul>\n` +
-      `• *Lagu (Hi-Res 24-Bit):* .play <judul> --24bit\n\n` +
+      `• *Lagu (Default 16-Bit):* .qobuz <judul>\n` +
+      `• *Lagu (Hi-Res 24-Bit):* .qobuz <judul> --24bit\n\n` +
       `• *Album (Default 16-Bit):* .album <judul>\n` +
       `• *Album (Hi-Res 24-Bit):* .album <judul> --24bit`,
       m
@@ -123,7 +123,7 @@ let handler = async (m, { conn, text, command }) => {
   }
 }
 
-handler.help = ['play', 'album']
+handler.help = ['qobuz', 'album']
 handler.tags = ['downloader']
 handler.command = /^(play|album)$/i
 handler.limit = true
