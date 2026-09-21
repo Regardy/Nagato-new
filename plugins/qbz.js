@@ -28,19 +28,18 @@ let handler = async (m, { conn, text, command }) => {
   let quality = 6 
   let cleanText = text
 
-  // Cek kalau user minta 24-Bit
+  // Cek argumen 24-Bit
   if (text.includes('--24bit') || text.includes('--hires')) {
-    quality = 7 // 24-Bit Hi-Res FLAC
+    quality = 7
     cleanText = text.replace(/--(24bit|hires)/i, '').trim()
   }
 
-  let isAlbum = command === 'album'
   let bitInfo = quality === 7 ? '24-Bit Hi-Res' : '16-Bit'
 
   // ==========================================
-  // 1. PLAY (SINGLE TRACK)
+  // 1. COMMAND PLAY (SINGLE TRACK)
   // ==========================================
-  if (!isAlbum) {
+  if (command === 'qobuz') {
     try {
       let searchUrl = `${VERCEL_BASE_URL}/api/get-music?q=${encodeURIComponent(cleanText)}&offset=0`
       let searchRes = await fetch(searchUrl)
@@ -57,7 +56,6 @@ let handler = async (m, { conn, text, command }) => {
       let audioUrl = await getAudioUrl(topTrack.id, quality)
       if (!audioUrl) return conn.reply(m.chat, '❌ Gagal mengambil link audio.', m)
 
-      // Dikirim sebagai document agar file FLAC tidak terkompresi WA
       await conn.sendMessage(m.chat, {
         document: { url: audioUrl },
         mimetype: 'audio/x-flac',
@@ -68,12 +66,12 @@ let handler = async (m, { conn, text, command }) => {
       console.error(err)
       conn.reply(m.chat, '❌ Terjadi kesalahan saat memproses lagu.', m)
     }
-  }
-
+  } 
+  
   // ==========================================
-  // 2. ALBUM
+  // 2. COMMAND ALBUM
   // ==========================================
-  if (isAlbum) {
+  else if (command === 'album') {
     try {
       let searchUrl = `${VERCEL_BASE_URL}/api/get-music?q=${encodeURIComponent(cleanText)}&offset=0`
       let searchRes = await fetch(searchUrl)
@@ -109,7 +107,6 @@ let handler = async (m, { conn, text, command }) => {
             }, { quoted: m })
           }
 
-          // Delay 3 detik per lagu
           await new Promise(resolve => setTimeout(resolve, 3000))
         } catch (e) {
           console.error(`Gagal download track ${track.title}:`, e)
