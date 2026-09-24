@@ -1,8 +1,6 @@
 import fetch from 'node-fetch'
 import archiver from 'archiver'
-import { createRequire } from 'module'
-const require = createRequire(import.meta.url)
-const flacTagger = require('node-flac-tagger')
+import Metaflac from 'metaflac-js2'
 import fs from 'fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
@@ -27,36 +25,22 @@ async function getAudioUrl(trackId, quality = 6) {
 }
 
 // Helper untuk cari lirik ter-sinkronisasi (.lrc) dari LRCLIB
-async function getSyncedLyrics(trackTitle, artistName, durationSec) {
-  try {
-    let url = `https://lrclib.net/api/get?track_name=${encodeURIComponent(trackTitle)}&artist_name=${encodeURIComponent(artistName)}&duration=${Math.round(durationSec)}`
-    let res = await fetch(url)
-    if (!res.ok) return null
-    let json = await res.json()
-    return json.syncedLyrics || json.plainLyrics || null
-  } catch (e) {
-    return null
-  }
-}
-
+// Helper Inject Metadata FLAC menggunakan metaflac-js2
 async function embedFlacMetadata(audioBuffer, metadata, coverUrl, syncedLyrics) {
-  const tmpDir = path.join(__dirname, '../tmp')
-  if (!fs.existsSync(tmpDir)) {
-    fs.mkdirSync(tmpDir, { recursive: true })
-  }
-
-  const tempFilePath = path.join(tmpDir, `temp_${Date.now()}_${Math.random().toString(36).substring(7)}.flac`)
-
   try {
-    await fs.promises.writeFile(tempFilePath, audioBuffer)
+    // Inisialisasi Metaflac dari Buffer audio
+    const flac = new Metaflac(audioBuffer)
 
-    const tagMap = {}
     const setTag = (key, val) => {
       if (val !== undefined && val !== null && val !== '') {
-        tagMap[key] = String(val)
+        try {
+          // Format penulisan: KEY=VALUE
+          flac.setTag(`${key}=${String(val)}`)
+        } catch (e) {}
       }
     }
 
+    // --- VORBIS COMMENT TAGS ---
     setTag('TITLE', metadata.title)
     setTag('VERSION', metadata.version)
     setTag('ARTIST', metadata.artist)
@@ -89,7 +73,7 @@ async function embedFlacMetadata(audioBuffer, metadata, coverUrl, syncedLyrics) 
 
     setTag('LYRICS', syncedLyrics)
 
-    let pictureObj = null
+    // --- COVER ART ---
     if (coverUrl) {
       try {
         const imgRes = await fetch(coverUrl)
@@ -97,37 +81,24 @@ async function embedFlacMetadata(audioBuffer, metadata, coverUrl, syncedLyrics) 
           const arrayBuf = await imgRes.arrayBuffer()
           const imgBuffer = Buffer.from(arrayBuf)
 
-          pictureObj = {
-            pictureType: 3,
-            mimeType: 'image/jpeg',
-            description: 'Cover',
-            buffer: imgBuffer
+          // Metaflac-js2 mendukung impor picture dari buffer
+          if (typeof flac.importPictureFromBuffer === 'function') {
+            flac.importPictureFromBuffer(imgBuffer)
+          } else if (typeof flac.importPicture === 'function') {
+            flac.importPicture(imgBuffer)
           }
         }
       } catch (errCover) {
-        console.error('Gagal mengambil cover art:', errCover)
+        console.error('Gagal menyisipkan cover art:', errCover)
       }
     }
 
-    const tagOptions = { tagMap }
-    if (pictureObj) tagOptions.picture = pictureObj
-
-    // FIX: Penanganan aman pemanggilan writeTags
-    const writeFn = flacTagger.writeTags || flacTagger.default?.writeTags
-    if (typeof writeFn !== 'function') {
-      throw new Error('Metode writeTags tidak tersedia di modul flac-tagger')
-    }
-
-    await writeFn(tempFilePath, tagOptions)
-    return await fs.promises.readFile(tempFilePath)
+    // Mengambil buffer hasil ekspor
+    return flac.getBuffer()
 
   } catch (e) {
-    console.error('Gagal embed metadata FLAC, mengembalikan audio mentah:', e)
+    console.error('Gagal embed metadata FLAC via metaflac-js2, mengembalikan audio mentah:', e)
     return audioBuffer
-  } finally {
-    if (fs.existsSync(tempFilePath)) {
-      try { await fs.promises.unlink(tempFilePath) } catch (err) {}
-    }
   }
 }
 
