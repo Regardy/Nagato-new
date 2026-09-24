@@ -65,6 +65,7 @@
     "link-preview-js": "^3.2.0",
     "lodash": "^4.17.21",
     "lowdb": "^3.0.0",
+    "metaflac-js": "*",
     "mime-types": "^2.1.35",
     "moment-timezone": "^0.5.43",
     "mongoose": "^7.4.4",
