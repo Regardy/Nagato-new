@@ -31,7 +31,7 @@ async function getSyncedLyrics(trackTitle, artistName, durationSec) {
   }
 }
 
-// Helper untuk Inject Metadata Super Lengkap & Cover Art ke dalam Buffer FLAC
+// Helper untuk Inject Metadata Super Lengkap & Cover Art ke dalam Buffer FLAC (Fixed untuk metaflac-js)
 async function embedFlacMetadata(audioBuffer, metadata, coverUrl, syncedLyrics) {
   try {
     const flac = new Metaflac(audioBuffer)
@@ -72,20 +72,31 @@ async function embedFlacMetadata(audioBuffer, metadata, coverUrl, syncedLyrics) 
     // --- LYRICS ---
     if (syncedLyrics) flac.setTag(`LYRICS=${syncedLyrics}`)
 
-    // Inject Cover Art jika ada
+    // Inject Cover Art jika ada (Pakai importPictureFromBuffer)
     if (coverUrl) {
       try {
         let imgRes = await fetch(coverUrl)
         if (imgRes.ok) {
           let imgBuffer = await imgRes.buffer()
-          flac.importPicture(imgBuffer)
+          if (typeof flac.importPictureFromBuffer === 'function') {
+            flac.importPictureFromBuffer(imgBuffer)
+          } else if (typeof flac.importPicture === 'function') {
+            flac.importPicture(imgBuffer)
+          }
         }
       } catch (errCover) {
         console.error('Gagal embed cover art:', errCover)
       }
     }
 
-    return flac.getBuffer()
+    // Mengambil buffer hasil ekspor metaflac-js
+    if (typeof flac.getBuffer === 'function') {
+      return flac.getBuffer()
+    } else if (flac.buffer) {
+      return flac.buffer
+    }
+
+    return audioBuffer
   } catch (e) {
     console.error('Gagal embed metadata FLAC, menggunakan buffer mentah:', e)
     return audioBuffer
