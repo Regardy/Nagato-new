@@ -32,77 +32,119 @@ async function getSyncedLyrics(trackTitle, artistName, durationSec) {
 }
 
 // Helper untuk Inject Metadata Super Lengkap & Cover Art ke dalam Buffer FLAC (Fixed untuk metaflac-js)
+import flacTagger from 'flac-tagger'
+import fs from 'fs'
+import path from 'path'
+import { fileURLToPath } from 'url'
+
+const __filename = fileURLToPath(import.meta.url)
+const __dirname = path.dirname(__filename)
+
+// Helper untuk Inject Metadata Super Lengkap & Cover Art menggunakan flac-tagger
 async function embedFlacMetadata(audioBuffer, metadata, coverUrl, syncedLyrics) {
+  // Folder temporary sementara
+  const tmpDir = path.join(__dirname, '../tmp')
+  if (!fs.existsSync(tmpDir)) {
+    fs.mkdirSync(tmpDir, { recursive: true })
+  }
+
+  const tempFilePath = path.join(tmpDir, `temp_${Date.now()}_${Math.random().toString(36).substring(7)}.flac`)
+
   try {
-    const flac = new Metaflac(audioBuffer)
+    // 1. Tulis buffer audio mentah ke file sementara
+    await fs.promises.writeFile(tempFilePath, audioBuffer)
 
-    // --- BASIC TAGS ---
-    if (metadata.title) flac.setTag(`TITLE=${metadata.title}`)
-    if (metadata.version) flac.setTag(`VERSION=${metadata.version}`)
-    if (metadata.artist) flac.setTag(`ARTIST=${metadata.artist}`)
-    if (metadata.albumArtist) flac.setTag(`ALBUMARTIST=${metadata.albumArtist}`)
-    if (metadata.album) flac.setTag(`ALBUM=${metadata.album}`)
-    if (metadata.trackNumber) flac.setTag(`TRACKNUMBER=${metadata.trackNumber}`)
-    if (metadata.trackTotal) flac.setTag(`TRACKTOTAL=${metadata.trackTotal}`)
-    if (metadata.discNumber) flac.setTag(`DISCNUMBER=${metadata.discNumber}`)
-    if (metadata.discTotal) flac.setTag(`DISCTOTAL=${metadata.discTotal}`)
-    if (metadata.genre) flac.setTag(`GENRE=${metadata.genre}`)
-
-    // --- PUBLISHING & CREDITS ---
-    if (metadata.label) flac.setTag(`ORGANIZATION=${metadata.label}`)
-    if (metadata.label) flac.setTag(`PUBLISHER=${metadata.label}`)
-    if (metadata.composer) flac.setTag(`COMPOSER=${metadata.composer}`)
-    if (metadata.performer) flac.setTag(`PERFORMER=${metadata.performer}`)
-    if (metadata.copyright) flac.setTag(`COPYRIGHT=${metadata.copyright}`)
-    if (metadata.isrc) flac.setTag(`ISRC=${metadata.isrc}`)
-    if (metadata.upc) flac.setTag(`UPC=${metadata.upc}`)
-    if (metadata.upc) flac.setTag(`BARCODE=${metadata.upc}`)
-    if (metadata.releaseDate) flac.setTag(`DATE=${metadata.releaseDate}`)
-    if (metadata.releaseDate) flac.setTag(`YEAR=${metadata.releaseDate.split('-')[0]}`)
-    if (metadata.explicit !== undefined) flac.setTag(`ITUNESADVISORY=${metadata.explicit ? '1' : '0'}`)
-    flac.setTag(`MEDIA=Digital Media`)
-
-    // --- TECHNICAL AUDIO & REPLAYGAIN METADATA ---
-    if (metadata.sampleRate) flac.setTag(`SAMPLERATE=${metadata.sampleRate}`)
-    if (metadata.bitDepth) flac.setTag(`BITSPERSAMPLE=${metadata.bitDepth}`)
-    if (metadata.replayGain) flac.setTag(`REPLAYGAIN_TRACK_GAIN=${metadata.replayGain} dB`)
-    if (metadata.replayPeak) flac.setTag(`REPLAYGAIN_TRACK_PEAK=${metadata.replayPeak}`)
-    if (metadata.isHires) flac.setTag(`HIRES=1`)
-
-    // --- LYRICS ---
-    if (syncedLyrics) flac.setTag(`LYRICS=${syncedLyrics}`)
-
-    // Inject Cover Art jika ada (Pakai importPictureFromBuffer)
-    if (coverUrl) {
-      try {
-        let imgRes = await fetch(coverUrl)
-        if (imgRes.ok) {
-          let imgBuffer = await imgRes.buffer()
-          if (typeof flac.importPictureFromBuffer === 'function') {
-            flac.importPictureFromBuffer(imgBuffer)
-          } else if (typeof flac.importPicture === 'function') {
-            flac.importPicture(imgBuffer)
-          }
-        }
-      } catch (errCover) {
-        console.error('Gagal embed cover art:', errCover)
+    // 2. Siapkan Objek Tag Map (Vorbis Comment)
+    const tagMap = {}
+    const setTag = (key, val) => {
+      if (val !== undefined && val !== null && val !== '') {
+        tagMap[key] = String(val)
       }
     }
 
-    // Mengambil buffer hasil ekspor metaflac-js
-    if (typeof flac.getBuffer === 'function') {
-      return flac.getBuffer()
-    } else if (flac.buffer) {
-      return flac.buffer
+    // --- BASIC TAGS ---
+    setTag('TITLE', metadata.title)
+    setTag('VERSION', metadata.version)
+    setTag('ARTIST', metadata.artist)
+    setTag('ALBUMARTIST', metadata.albumArtist)
+    setTag('ALBUM', metadata.album)
+    setTag('TRACKNUMBER', metadata.trackNumber)
+    setTag('TRACKTOTAL', metadata.trackTotal)
+    setTag('DISCNUMBER', metadata.discNumber)
+    setTag('DISCTOTAL', metadata.discTotal)
+    setTag('GENRE', metadata.genre)
+
+    // --- PUBLISHING & CREDITS ---
+    setTag('ORGANIZATION', metadata.label)
+    setTag('PUBLISHER', metadata.label)
+    setTag('COMPOSER', metadata.composer)
+    setTag('PERFORMER', metadata.performer)
+    setTag('COPYRIGHT', metadata.copyright)
+    setTag('ISRC', metadata.isrc)
+    setTag('UPC', metadata.upc)
+    setTag('BARCODE', metadata.upc)
+    setTag('DATE', metadata.releaseDate)
+    if (metadata.releaseDate) setTag('YEAR', metadata.releaseDate.split('-')[0])
+    setTag('ITUNESADVISORY', metadata.explicit ? '1' : '0')
+    setTag('MEDIA', 'Digital Media')
+
+    // --- TECHNICAL AUDIO ---
+    setTag('SAMPLERATE', metadata.sampleRate)
+    setTag('BITSPERSAMPLE', metadata.bitDepth)
+    setTag('REPLAYGAIN_TRACK_GAIN', metadata.replayGain ? `${metadata.replayGain} dB` : '')
+    setTag('REPLAYGAIN_TRACK_PEAK', metadata.replayPeak)
+    if (metadata.isHires) setTag('HIRES', '1')
+
+    // --- LYRICS ---
+    setTag('LYRICS', syncedLyrics)
+
+    // 3. Ambil Cover Art jika ada
+    let pictureObj = null
+    if (coverUrl) {
+      try {
+        const imgRes = await fetch(coverUrl)
+        if (imgRes.ok) {
+          const arrayBuf = await imgRes.arrayBuffer()
+          const imgBuffer = Buffer.from(arrayBuf)
+
+          pictureObj = {
+            pictureType: 3, // 3 = Front Cover
+            mimeType: 'image/jpeg',
+            description: 'Cover',
+            buffer: imgBuffer
+          }
+        }
+      } catch (errCover) {
+        console.error('Gagal mengambil cover art:', errCover)
+      }
     }
 
-    return audioBuffer
+    // 4. Injeksi Tag dan Picture ke File FLAC
+    const tagOptions = { tagMap }
+    if (pictureObj) {
+      tagOptions.picture = pictureObj
+    }
+
+    await flacTagger.writeTags(tempFilePath, tagOptions)
+
+    // 5. Baca kembali file yang sudah diberi tag lengkap
+    const taggedAudioBuffer = await fs.promises.readFile(tempFilePath)
+    return taggedAudioBuffer
+
   } catch (e) {
-    console.error('Gagal embed metadata FLAC, menggunakan buffer mentah:', e)
+    console.error('Gagal embed metadata FLAC via flac-tagger, mengembalikan buffer mentah:', e)
     return audioBuffer
+  } finally {
+    // 6. Bersihkan file sementara dari disk
+    if (fs.existsSync(tempFilePath)) {
+      try {
+        await fs.promises.unlink(tempFilePath)
+      } catch (unlinkErr) {
+        console.error('Gagal menghapus temp file:', unlinkErr)
+      }
+    }
   }
 }
-
 let handler = async (m, { conn, text, command }) => {
   await m.react('🎵')
 
