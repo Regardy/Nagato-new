@@ -1,6 +1,8 @@
 import fetch from 'node-fetch'
 import archiver from 'archiver'
-import * as flacTagger from 'flac-tagger'
+import { createRequire } from 'module'
+const require = createRequire(import.meta.url)
+const flacTagger = require('flac-tagger')
 import fs from 'fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
@@ -37,7 +39,6 @@ async function getSyncedLyrics(trackTitle, artistName, durationSec) {
   }
 }
 
-// Helper Inject Metadata FLAC via flac-tagger (Stabil & Anti-Crash)
 async function embedFlacMetadata(audioBuffer, metadata, coverUrl, syncedLyrics) {
   const tmpDir = path.join(__dirname, '../tmp')
   if (!fs.existsSync(tmpDir)) {
@@ -93,7 +94,6 @@ async function embedFlacMetadata(audioBuffer, metadata, coverUrl, syncedLyrics) 
       try {
         const imgRes = await fetch(coverUrl)
         if (imgRes.ok) {
-          // FIX node-fetch v3: Gunakan arrayBuffer()
           const arrayBuf = await imgRes.arrayBuffer()
           const imgBuffer = Buffer.from(arrayBuf)
 
@@ -112,7 +112,13 @@ async function embedFlacMetadata(audioBuffer, metadata, coverUrl, syncedLyrics) 
     const tagOptions = { tagMap }
     if (pictureObj) tagOptions.picture = pictureObj
 
-    await flacTagger.writeTags(tempFilePath, tagOptions)
+    // FIX: Penanganan aman pemanggilan writeTags
+    const writeFn = flacTagger.writeTags || flacTagger.default?.writeTags
+    if (typeof writeFn !== 'function') {
+      throw new Error('Metode writeTags tidak tersedia di modul flac-tagger')
+    }
+
+    await writeFn(tempFilePath, tagOptions)
     return await fs.promises.readFile(tempFilePath)
 
   } catch (e) {
