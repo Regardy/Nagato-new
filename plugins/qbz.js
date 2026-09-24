@@ -1,6 +1,6 @@
 import fetch from 'node-fetch'
 import archiver from 'archiver'
-import flacTagger from 'flac-tagger'
+import * as flacTagger from 'flac-tagger'
 import fs from 'fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
