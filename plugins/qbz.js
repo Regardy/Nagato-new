@@ -1,11 +1,17 @@
 import fetch from 'node-fetch'
 import archiver from 'archiver'
-import Metaflac from 'metaflac-js'
+import flacTagger from 'flac-tagger'
+import fs from 'fs'
+import path from 'path'
+import { fileURLToPath } from 'url'
 import { Writable } from 'stream'
+
+const __filename = fileURLToPath(import.meta.url)
+const __dirname = path.dirname(__filename)
 
 const VERCEL_BASE_URL = 'https://qobuz-dl-lilac.vercel.app'
 
-// Helper untuk ambil URL audio dari Vercel (Quality 6 = 16-Bit, Quality 7 = 24-Bit Hi-Res)
+// Helper untuk ambil URL audio dari Vercel
 async function getAudioUrl(trackId, quality = 6) {
   try {
     let url = `${VERCEL_BASE_URL}/api/download-music?track_id=${trackId}&quality=${quality}`
@@ -31,18 +37,8 @@ async function getSyncedLyrics(trackTitle, artistName, durationSec) {
   }
 }
 
-// Helper untuk Inject Metadata Super Lengkap & Cover Art ke dalam Buffer FLAC (Fixed untuk metaflac-js)
-import flacTagger from 'flac-tagger'
-import fs from 'fs'
-import path from 'path'
-import { fileURLToPath } from 'url'
-
-const __filename = fileURLToPath(import.meta.url)
-const __dirname = path.dirname(__filename)
-
-// Helper untuk Inject Metadata Super Lengkap & Cover Art menggunakan flac-tagger
+// Helper Inject Metadata FLAC via flac-tagger (Stabil & Anti-Crash)
 async function embedFlacMetadata(audioBuffer, metadata, coverUrl, syncedLyrics) {
-  // Folder temporary sementara
   const tmpDir = path.join(__dirname, '../tmp')
   if (!fs.existsSync(tmpDir)) {
     fs.mkdirSync(tmpDir, { recursive: true })
@@ -51,10 +47,8 @@ async function embedFlacMetadata(audioBuffer, metadata, coverUrl, syncedLyrics) 
   const tempFilePath = path.join(tmpDir, `temp_${Date.now()}_${Math.random().toString(36).substring(7)}.flac`)
 
   try {
-    // 1. Tulis buffer audio mentah ke file sementara
     await fs.promises.writeFile(tempFilePath, audioBuffer)
 
-    // 2. Siapkan Objek Tag Map (Vorbis Comment)
     const tagMap = {}
     const setTag = (key, val) => {
       if (val !== undefined && val !== null && val !== '') {
@@ -62,7 +56,6 @@ async function embedFlacMetadata(audioBuffer, metadata, coverUrl, syncedLyrics) 
       }
     }
 
-    // --- BASIC TAGS ---
     setTag('TITLE', metadata.title)
     setTag('VERSION', metadata.version)
     setTag('ARTIST', metadata.artist)
@@ -74,7 +67,6 @@ async function embedFlacMetadata(audioBuffer, metadata, coverUrl, syncedLyrics) 
     setTag('DISCTOTAL', metadata.discTotal)
     setTag('GENRE', metadata.genre)
 
-    // --- PUBLISHING & CREDITS ---
     setTag('ORGANIZATION', metadata.label)
     setTag('PUBLISHER', metadata.label)
     setTag('COMPOSER', metadata.composer)
@@ -88,27 +80,25 @@ async function embedFlacMetadata(audioBuffer, metadata, coverUrl, syncedLyrics) 
     setTag('ITUNESADVISORY', metadata.explicit ? '1' : '0')
     setTag('MEDIA', 'Digital Media')
 
-    // --- TECHNICAL AUDIO ---
     setTag('SAMPLERATE', metadata.sampleRate)
     setTag('BITSPERSAMPLE', metadata.bitDepth)
     setTag('REPLAYGAIN_TRACK_GAIN', metadata.replayGain ? `${metadata.replayGain} dB` : '')
     setTag('REPLAYGAIN_TRACK_PEAK', metadata.replayPeak)
     if (metadata.isHires) setTag('HIRES', '1')
 
-    // --- LYRICS ---
     setTag('LYRICS', syncedLyrics)
 
-    // 3. Ambil Cover Art jika ada
     let pictureObj = null
     if (coverUrl) {
       try {
         const imgRes = await fetch(coverUrl)
         if (imgRes.ok) {
+          // FIX node-fetch v3: Gunakan arrayBuffer()
           const arrayBuf = await imgRes.arrayBuffer()
           const imgBuffer = Buffer.from(arrayBuf)
 
           pictureObj = {
-            pictureType: 3, // 3 = Front Cover
+            pictureType: 3,
             mimeType: 'image/jpeg',
             description: 'Cover',
             buffer: imgBuffer
@@ -119,32 +109,22 @@ async function embedFlacMetadata(audioBuffer, metadata, coverUrl, syncedLyrics) 
       }
     }
 
-    // 4. Injeksi Tag dan Picture ke File FLAC
     const tagOptions = { tagMap }
-    if (pictureObj) {
-      tagOptions.picture = pictureObj
-    }
+    if (pictureObj) tagOptions.picture = pictureObj
 
     await flacTagger.writeTags(tempFilePath, tagOptions)
-
-    // 5. Baca kembali file yang sudah diberi tag lengkap
-    const taggedAudioBuffer = await fs.promises.readFile(tempFilePath)
-    return taggedAudioBuffer
+    return await fs.promises.readFile(tempFilePath)
 
   } catch (e) {
-    console.error('Gagal embed metadata FLAC via flac-tagger, mengembalikan buffer mentah:', e)
+    console.error('Gagal embed metadata FLAC, mengembalikan audio mentah:', e)
     return audioBuffer
   } finally {
-    // 6. Bersihkan file sementara dari disk
     if (fs.existsSync(tempFilePath)) {
-      try {
-        await fs.promises.unlink(tempFilePath)
-      } catch (unlinkErr) {
-        console.error('Gagal menghapus temp file:', unlinkErr)
-      }
+      try { await fs.promises.unlink(tempFilePath) } catch (err) {}
     }
   }
 }
+
 let handler = async (m, { conn, text, command }) => {
   await m.react('🎵')
 
@@ -179,14 +159,15 @@ let handler = async (m, { conn, text, command }) => {
       let searchRes = await fetch(searchUrl)
       let searchJson = await searchRes.json()
 
+      // Sesuaikan path JSON Qobuz
       let tracks = searchJson?.data?.tracks?.items || searchJson?.tracks?.items
       if (!tracks || tracks.length === 0) return conn.reply(m.chat, '❌ Lagu tidak ditemukan!', m)
 
       let topTrack = tracks[0]
       let title = topTrack.title || 'Unknown Title'
-      let artist = topTrack.artist?.name || (typeof topTrack.performer === 'string' ? topTrack.performer.split(',')[0] : topTrack.performer?.name) || 'Unknown Artist'
+      let artist = topTrack.performer?.name || topTrack.album?.artist?.name || 'Unknown Artist'
       let album = topTrack.album?.title || 'Single'
-      let coverUrl = topTrack.album?.image?.large || topTrack.album?.image?.small || topTrack.image || ''
+      let coverUrl = topTrack.album?.image?.large || topTrack.album?.image?.small || ''
       let duration = topTrack.duration || 0
 
       let audioUrl = await getAudioUrl(topTrack.id, quality)
@@ -195,14 +176,8 @@ let handler = async (m, { conn, text, command }) => {
       let syncedLrc = await getSyncedLyrics(title, artist, duration)
 
       let rawAudioRes = await fetch(audioUrl)
-      let rawAudioBuffer = await rawAudioRes.buffer()
+      let rawAudioBuffer = Buffer.from(await rawAudioRes.arrayBuffer())
 
-      // Ambil String / Objektif Performer secara aman
-      let performerText = typeof topTrack.performer === 'string' 
-        ? topTrack.performer 
-        : (topTrack.performer?.name || artist)
-
-      // Extrak Seluruh Metadata dari Qobuz Response
       let metadataObj = {
         title: title,
         version: topTrack.version || '',
@@ -216,24 +191,24 @@ let handler = async (m, { conn, text, command }) => {
         genre: topTrack.album?.genre?.name || topTrack.genre?.name || '',
         label: topTrack.album?.label?.name || '',
         composer: topTrack.composer?.name || '',
-        performer: performerText,
+        performer: topTrack.performers || artist,
         copyright: topTrack.copyright || topTrack.album?.copyright || '',
         isrc: topTrack.isrc || '',
         upc: topTrack.album?.upc || topTrack.upc || '',
-        releaseDate: topTrack.release_date_original || topTrack.album?.release_date_original || (topTrack.album?.released_at ? new Date(topTrack.album.released_at * 1000).toISOString().split('T')[0] : ''),
+        releaseDate: topTrack.release_date_original || topTrack.album?.release_date_original || '',
         explicit: topTrack.parental_warning || false,
         sampleRate: topTrack.maximum_sampling_rate ? `${topTrack.maximum_sampling_rate * 1000}` : '',
         bitDepth: topTrack.maximum_bit_depth || '',
         replayGain: topTrack.audio_info?.replaygain_track_gain || '',
         replayPeak: topTrack.audio_info?.replaygain_track_peak || '',
-        isHires: topTrack.hires || topTrack.hires_streamable || quality === 7
+        isHires: topTrack.hires || topTrack.maximum_bit_depth > 16 || quality === 7
       }
 
       let taggedAudioBuffer = await embedFlacMetadata(rawAudioBuffer, metadataObj, coverUrl, syncedLrc)
 
       await conn.sendMessage(m.chat, {
         document: taggedAudioBuffer,
-        mimetype: 'audio/x-flac',
+        mimetype: 'audio/flac', // PENTING: Gunakan mimetype baku agar tag tidak dipotong WA
         fileName: `${title} - ${artist}.flac`,
       }, { quoted: m })
 
@@ -242,7 +217,7 @@ let handler = async (m, { conn, text, command }) => {
       conn.reply(m.chat, '❌ Terjadi kesalahan saat memproses lagu.', m)
     }
   } 
-  
+
   // ==========================================
   // 2. COMMAND ALBUM (DOWNLOAD, TAGGING & ZIP)
   // ==========================================
@@ -258,7 +233,7 @@ let handler = async (m, { conn, text, command }) => {
       let topAlbum = albums[0]
       let albumTitle = topAlbum.title || 'Unknown Album'
       let artistName = topAlbum.artist?.name || 'Unknown Artist'
-      let coverUrl = topAlbum.image?.large || topAlbum.cover || ''
+      let coverUrl = topAlbum.image?.large || topAlbum.image?.small || ''
 
       await conn.reply(m.chat, `💿 Album: *${albumTitle} - ${artistName}*\n⚙️ Format: *FLAC ${bitInfo}*\n⏳ Memproses tagging, unduhan & membuat ZIP...`, m)
 
@@ -287,15 +262,11 @@ let handler = async (m, { conn, text, command }) => {
 
           if (audioUrl) {
             let audioRes = await fetch(audioUrl)
-            let rawAudioBuffer = await audioRes.buffer()
+            let rawAudioBuffer = Buffer.from(await audioRes.arrayBuffer())
             let trackNum = String(track.track_number || (i + 1)).padStart(2, '0')
 
-            let trackArtist = track.artist?.name || (typeof track.performer === 'string' ? track.performer.split(',')[0] : track.performer?.name) || artistName
+            let trackArtist = track.performer?.name || track.artist?.name || artistName
             let syncedLrc = await getSyncedLyrics(track.title, trackArtist, track.duration || 0)
-
-            let performerText = typeof track.performer === 'string' 
-              ? track.performer 
-              : (track.performer?.name || trackArtist)
 
             let metadataObj = {
               title: track.title,
@@ -310,17 +281,17 @@ let handler = async (m, { conn, text, command }) => {
               genre: topAlbum.genre?.name || track.genre?.name || '',
               label: topAlbum.label?.name || '',
               composer: track.composer?.name || '',
-              performer: performerText,
+              performer: track.performers || trackArtist,
               copyright: track.copyright || topAlbum.copyright || '',
               isrc: track.isrc || '',
               upc: topAlbum.upc || track.upc || '',
-              releaseDate: track.release_date_original || topAlbum.release_date_original || (topAlbum.released_at ? new Date(topAlbum.released_at * 1000).toISOString().split('T')[0] : ''),
+              releaseDate: track.release_date_original || topAlbum.release_date_original || '',
               explicit: track.parental_warning || false,
               sampleRate: track.maximum_sampling_rate ? `${track.maximum_sampling_rate * 1000}` : '',
               bitDepth: track.maximum_bit_depth || '',
               replayGain: track.audio_info?.replaygain_track_gain || '',
               replayPeak: track.audio_info?.replaygain_track_peak || '',
-              isHires: track.hires || track.hires_streamable || quality === 7
+              isHires: track.hires || track.maximum_bit_depth > 16 || quality === 7
             }
 
             let taggedAudioBuffer = await embedFlacMetadata(rawAudioBuffer, metadataObj, coverUrl, syncedLrc)
@@ -333,7 +304,7 @@ let handler = async (m, { conn, text, command }) => {
             }
           }
 
-          await new Promise(resolve => setTimeout(resolve, 1500))
+          await new Promise(resolve => setTimeout(resolve, 1000))
         } catch (e) {
           console.error(`Gagal memproses lagu ${track.title}:`, e)
         }
