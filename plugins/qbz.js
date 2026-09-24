@@ -193,16 +193,6 @@ let handler = async (m, { conn, text, command }) => {
         document: taggedAudioBuffer,
         mimetype: 'audio/x-flac',
         fileName: `${title} - ${artist}.flac`,
-        contextInfo: {
-          externalAdReply: {
-            title: title,
-            body: `${artist} • ${album} (${bitInfo})`,
-            mediaType: 1,
-            renderLargerThumbnail: true,
-            thumbnailUrl: coverUrl,
-            sourceUrl: VERCEL_BASE_URL
-          }
-        }
       }, { quoted: m })
 
     } catch (err) {
@@ -316,16 +306,6 @@ let handler = async (m, { conn, text, command }) => {
         document: zipBuffer,
         mimetype: 'application/zip',
         fileName: `${albumTitle} - ${artistName} [FLAC ${bitInfo}].zip`,
-        contextInfo: {
-          externalAdReply: {
-            title: albumTitle,
-            body: `${artistName} • Total ${tracks.length} Tracks`,
-            mediaType: 1,
-            renderLargerThumbnail: true,
-            thumbnailUrl: coverUrl,
-            sourceUrl: VERCEL_BASE_URL
-          }
-        }
       }, { quoted: m })
 
     } catch (err) {
