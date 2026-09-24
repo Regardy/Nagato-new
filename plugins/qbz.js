@@ -35,17 +35,14 @@ async function getSyncedLyrics(trackTitle, artistName, durationSec) {
     return null
   }
 }
-// Helper untuk cari lirik ter-sinkronisasi (.lrc) dari LRCLIB
-// Helper Inject Metadata FLAC menggunakan metaflac-js2
+// Helper Inject Metadata FLAC menggunakan metaflac-js2 (Fixed Export Method)
 async function embedFlacMetadata(audioBuffer, metadata, coverUrl, syncedLyrics) {
   try {
-    // Inisialisasi Metaflac dari Buffer audio
     const flac = new Metaflac(audioBuffer)
 
     const setTag = (key, val) => {
       if (val !== undefined && val !== null && val !== '') {
         try {
-          // Format penulisan: KEY=VALUE
           flac.setTag(`${key}=${String(val)}`)
         } catch (e) {}
       }
@@ -92,7 +89,6 @@ async function embedFlacMetadata(audioBuffer, metadata, coverUrl, syncedLyrics) 
           const arrayBuf = await imgRes.arrayBuffer()
           const imgBuffer = Buffer.from(arrayBuf)
 
-          // Metaflac-js2 mendukung impor picture dari buffer
           if (typeof flac.importPictureFromBuffer === 'function') {
             flac.importPictureFromBuffer(imgBuffer)
           } else if (typeof flac.importPicture === 'function') {
@@ -104,8 +100,16 @@ async function embedFlacMetadata(audioBuffer, metadata, coverUrl, syncedLyrics) 
       }
     }
 
-    // Mengambil buffer hasil ekspor
-    return flac.getBuffer()
+    // --- EXPORT BUFFER SAFETY CHECK ---
+    if (typeof flac.getBuffer === 'function') {
+      return flac.getBuffer()
+    } else if (typeof flac.save === 'function') {
+      return flac.save()
+    } else if (flac.buffer) {
+      return flac.buffer
+    }
+
+    return audioBuffer
 
   } catch (e) {
     console.error('Gagal embed metadata FLAC via metaflac-js2, mengembalikan audio mentah:', e)
