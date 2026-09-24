@@ -24,6 +24,17 @@ async function getAudioUrl(trackId, quality = 6) {
   }
 }
 
+async function getSyncedLyrics(trackTitle, artistName, durationSec) {
+  try {
+    let url = `https://lrclib.net/api/get?track_name=${encodeURIComponent(trackTitle)}&artist_name=${encodeURIComponent(artistName)}&duration=${Math.round(durationSec)}`
+    let res = await fetch(url)
+    if (!res.ok) return null
+    let json = await res.json()
+    return json.syncedLyrics || json.plainLyrics || null
+  } catch (e) {
+    return null
+  }
+}
 // Helper untuk cari lirik ter-sinkronisasi (.lrc) dari LRCLIB
 // Helper Inject Metadata FLAC menggunakan metaflac-js2
 async function embedFlacMetadata(audioBuffer, metadata, coverUrl, syncedLyrics) {
