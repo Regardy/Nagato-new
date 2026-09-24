@@ -2,7 +2,7 @@ import fetch from 'node-fetch'
 import archiver from 'archiver'
 import { createRequire } from 'module'
 const require = createRequire(import.meta.url)
-const flacTagger = require('flac-tagger')
+const flacTagger = require('node-flac-tagger')
 import fs from 'fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
