@@ -1,3 +1,12 @@
+process.env.TMPDIR = '/home/container/tmp'
+process.env.TMP = '/home/container/tmp'
+process.env.TEMP = '/home/container/tmp'
+
+import os from 'os'
+
+console.log('[TMP DIR]', os.tmpdir())
+
+
 import yargs from 'yargs';
 import cfonts from 'cfonts';
 import { fileURLToPath } from 'url';
