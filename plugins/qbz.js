@@ -827,8 +827,10 @@ console.log(
 
 console.log('[WA] Sending ZIP...')
 
+const zipBuffer = await fs.promises.readFile(zipFilePath)
+
 await conn.sendMessage(m.chat, {
-    document: { url: zipFilePath },
+    document: zipBuffer,
     mimetype: 'application/zip',
     fileName: `${albumTitle}.zip`,
     caption: `🎵 ${albumTitle}`
