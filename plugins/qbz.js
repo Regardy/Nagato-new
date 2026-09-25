@@ -1,328 +1,896 @@
+
 import fetch from 'node-fetch'
 import archiver from 'archiver'
 import Metaflac from 'metaflac-js2'
 import fs from 'fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
-import { Writable } from 'stream'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
 
 const VERCEL_BASE_URL = 'https://qobuz-dl-lilac.vercel.app'
+const TMP_DIR = path.join(__dirname, '../tmp')
 
-// Helper untuk ambil URL audio dari Vercel
-async function getAudioUrl(trackId, quality = 6) {
+// ============================================================
+// CONFIG
+// ============================================================
+
+const QUALITY = {
+  LOSSLESS_16: 6,
+  HIRES_24: 7,
+}
+
+const REQUEST_DELAY = 800
+
+// ============================================================
+// UTILITIES
+// ============================================================
+
+function sleep(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms))
+}
+
+function sanitizeFileName(name = 'Unknown') {
+  return String(name)
+    .replace(/[<>:"/\\|?*\x00-\x1F]/g, '_')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 180)
+}
+
+async function fetchJson(url) {
+  const response = await fetch(url)
+
+  if (!response.ok) {
+    throw new Error(`HTTP ${response.status} - ${response.statusText}`)
+  }
+
+  return response.json()
+}
+
+async function fetchBuffer(url) {
+  const response = await fetch(url)
+
+  if (!response.ok) {
+    throw new Error(`HTTP ${response.status} - ${response.statusText}`)
+  }
+
+  return Buffer.from(await response.arrayBuffer())
+}
+
+// ============================================================
+// QOBUZ API
+// ============================================================
+
+async function getAudioUrl(trackId, quality = QUALITY.LOSSLESS_16) {
   try {
-    let url = `${VERCEL_BASE_URL}/api/download-music?track_id=${trackId}&quality=${quality}`
-    let res = await fetch(url)
-    let json = await res.json()
-    return json?.url || json?.data?.url || (typeof json === 'string' ? json : null)
-  } catch (e) {
-    console.error('Gagal mengambil URL Audio:', e)
+    const url =
+      `${VERCEL_BASE_URL}/api/download-music` +
+      `?track_id=${encodeURIComponent(trackId)}` +
+      `&quality=${quality}`
+
+    const json = await fetchJson(url)
+
+    return (
+      json?.url ||
+      json?.data?.url ||
+      (typeof json === 'string' ? json : null)
+    )
+  } catch (error) {
+    console.error(`Gagal mengambil URL audio ${trackId}:`, error)
     return null
   }
 }
+
+async function searchMusic(query) {
+  const url =
+    `${VERCEL_BASE_URL}/api/get-music` +
+    `?q=${encodeURIComponent(query)}` +
+    `&offset=0`
+
+  return fetchJson(url)
+}
+
+async function getAlbum(albumId) {
+  const url =
+    `${VERCEL_BASE_URL}/api/get-album` +
+    `?album_id=${encodeURIComponent(albumId)}`
+
+  return fetchJson(url)
+}
+
+// ============================================================
+// LRCLIB
+// ============================================================
 
 async function getSyncedLyrics(trackTitle, artistName, durationSec) {
   try {
-    let url = `https://lrclib.net/api/get?track_name=${encodeURIComponent(trackTitle)}&artist_name=${encodeURIComponent(artistName)}&duration=${Math.round(durationSec)}`
-    let res = await fetch(url)
-    if (!res.ok) return null
-    let json = await res.json()
-    return json.syncedLyrics || json.plainLyrics || null
-  } catch (e) {
+    const url =
+      `https://lrclib.net/api/get` +
+      `?track_name=${encodeURIComponent(trackTitle)}` +
+      `&artist_name=${encodeURIComponent(artistName)}` +
+      `&duration=${Math.round(durationSec || 0)}`
+
+    const response = await fetch(url)
+
+    if (!response.ok) return null
+
+    const json = await response.json()
+
+    return json?.syncedLyrics || null
+  } catch (error) {
+    console.error(
+      `Gagal mengambil lyrics: ${trackTitle} - ${artistName}`,
+      error
+    )
+
     return null
   }
 }
-// Helper Inject Metadata FLAC menggunakan metaflac-js2 (Fixed Export Method)
-async function embedFlacMetadata(audioBuffer, metadata, coverUrl, syncedLyrics) {
+
+// ============================================================
+// COVER ART
+// ============================================================
+
+async function getCoverBuffer(coverUrl) {
+  if (!coverUrl) return null
+
+  try {
+    return await fetchBuffer(coverUrl)
+  } catch (error) {
+    console.error('Gagal mengambil cover art:', error)
+    return null
+  }
+}
+
+// ============================================================
+// METADATA
+// ============================================================
+
+function normalizePerformers(performers, fallbackArtist) {
+  if (!performers) return fallbackArtist
+
+  if (Array.isArray(performers)) {
+    return performers
+      .map(item => {
+        if (typeof item === 'string') return item
+        return item?.name || item?.performer?.name || ''
+      })
+      .filter(Boolean)
+      .join(', ') || fallbackArtist
+  }
+
+  if (typeof performers === 'object') {
+    return performers.name || fallbackArtist
+  }
+
+  return String(performers)
+}
+
+function buildMetadata(track, album, albumTitle, artistName, trackTotal) {
+  const artist =
+    track?.performer?.name ||
+    track?.artist?.name ||
+    artistName ||
+    'Unknown Artist'
+
+  const maximumBitDepth = Number(track?.maximum_bit_depth || 0)
+  const maximumSamplingRate = Number(
+    track?.maximum_sampling_rate || 0
+  )
+
+  return {
+    title: track?.title || 'Unknown Title',
+    version: track?.version || '',
+
+    artist,
+
+    albumArtist:
+      album?.artist?.name ||
+      artistName ||
+      artist,
+
+    album:
+      albumTitle ||
+      album?.title ||
+      track?.album?.title ||
+      'Unknown Album',
+
+    trackNumber:
+      track?.track_number ||
+      1,
+
+    trackTotal:
+      trackTotal ||
+      album?.tracks_count ||
+      1,
+
+    discNumber:
+      track?.media_number ||
+      1,
+
+    discTotal:
+      album?.media_count ||
+      1,
+
+    genre:
+      album?.genre?.name ||
+      track?.genre?.name ||
+      '',
+
+    label:
+      album?.label?.name ||
+      track?.label?.name ||
+      '',
+
+    composer:
+      track?.composer?.name ||
+      '',
+
+    performer: normalizePerformers(
+      track?.performers,
+      artist
+    ),
+
+    copyright:
+      track?.copyright ||
+      album?.copyright ||
+      '',
+
+    isrc:
+      track?.isrc ||
+      '',
+
+    upc:
+      album?.upc ||
+      track?.upc ||
+      '',
+
+    releaseDate:
+      track?.release_date_original ||
+      album?.release_date_original ||
+      '',
+
+    explicit:
+      Boolean(track?.parental_warning),
+
+    sampleRate:
+      maximumSamplingRate
+        ? `${maximumSamplingRate * 1000}`
+        : '',
+
+    bitDepth:
+      maximumBitDepth || '',
+
+    replayGain:
+      track?.audio_info?.replaygain_track_gain ||
+      '',
+
+    replayPeak:
+      track?.audio_info?.replaygain_track_peak ||
+      '',
+
+    isHires:
+      Boolean(
+        track?.hires ||
+        maximumBitDepth > 16
+      ),
+  }
+}
+
+// ============================================================
+// FLAC METADATA
+// ============================================================
+
+async function embedFlacMetadata(
+  audioBuffer,
+  metadata,
+  coverBuffer = null,
+  syncedLyrics = null
+) {
   try {
     const flac = new Metaflac(audioBuffer)
 
-    const setTag = (key, val) => {
-      if (val !== undefined && val !== null && val !== '') {
-        try {
-          flac.setTag(`${key}=${String(val)}`)
-        } catch (e) {}
+    const setTag = (key, value) => {
+      if (
+        value === undefined ||
+        value === null ||
+        value === ''
+      ) {
+        return
+      }
+
+      try {
+        flac.setTag(`${key}=${String(value)}`)
+      } catch (error) {
+        console.error(`Gagal set tag ${key}:`, error)
       }
     }
 
-    // --- VORBIS COMMENT TAGS ---
+    // --------------------------------------------------------
+    // VORBIS COMMENTS
+    // --------------------------------------------------------
+
     setTag('TITLE', metadata.title)
     setTag('VERSION', metadata.version)
     setTag('ARTIST', metadata.artist)
     setTag('ALBUMARTIST', metadata.albumArtist)
     setTag('ALBUM', metadata.album)
+
     setTag('TRACKNUMBER', metadata.trackNumber)
     setTag('TRACKTOTAL', metadata.trackTotal)
+
     setTag('DISCNUMBER', metadata.discNumber)
     setTag('DISCTOTAL', metadata.discTotal)
+
     setTag('GENRE', metadata.genre)
 
     setTag('ORGANIZATION', metadata.label)
     setTag('PUBLISHER', metadata.label)
+
     setTag('COMPOSER', metadata.composer)
     setTag('PERFORMER', metadata.performer)
+
     setTag('COPYRIGHT', metadata.copyright)
     setTag('ISRC', metadata.isrc)
+
     setTag('UPC', metadata.upc)
     setTag('BARCODE', metadata.upc)
+
     setTag('DATE', metadata.releaseDate)
-    if (metadata.releaseDate) setTag('YEAR', metadata.releaseDate.split('-')[0])
-    setTag('ITUNESADVISORY', metadata.explicit ? '1' : '0')
+
+    if (metadata.releaseDate) {
+      setTag(
+        'YEAR',
+        metadata.releaseDate.split('-')[0]
+      )
+    }
+
+    setTag(
+      'ITUNESADVISORY',
+      metadata.explicit ? '1' : '0'
+    )
+
     setTag('MEDIA', 'Digital Media')
 
     setTag('SAMPLERATE', metadata.sampleRate)
     setTag('BITSPERSAMPLE', metadata.bitDepth)
-    setTag('REPLAYGAIN_TRACK_GAIN', metadata.replayGain ? `${metadata.replayGain} dB` : '')
-    setTag('REPLAYGAIN_TRACK_PEAK', metadata.replayPeak)
-    if (metadata.isHires) setTag('HIRES', '1')
 
-    setTag('LYRICS', syncedLyrics)
+    if (metadata.replayGain) {
+      setTag(
+        'REPLAYGAIN_TRACK_GAIN',
+        `${metadata.replayGain} dB`
+      )
+    }
 
-    // --- COVER ART ---
-    if (coverUrl) {
+    setTag(
+      'REPLAYGAIN_TRACK_PEAK',
+      metadata.replayPeak
+    )
+
+    if (metadata.isHires) {
+      setTag('HIRES', '1')
+    }
+
+    // --------------------------------------------------------
+    // LYRICS
+    // --------------------------------------------------------
+
+    if (syncedLyrics) {
+      setTag('LYRICS', syncedLyrics)
+      setTag('SYNCEDLYRICS', syncedLyrics)
+    }
+
+    // --------------------------------------------------------
+    // COVER ART
+    // --------------------------------------------------------
+
+    if (coverBuffer) {
       try {
-        const imgRes = await fetch(coverUrl)
-        if (imgRes.ok) {
-          const arrayBuf = await imgRes.arrayBuffer()
-          const imgBuffer = Buffer.from(arrayBuf)
-
-          if (typeof flac.importPictureFromBuffer === 'function') {
-            flac.importPictureFromBuffer(imgBuffer)
-          } else if (typeof flac.importPicture === 'function') {
-            flac.importPicture(imgBuffer)
-          }
+        if (
+          typeof flac.importPictureFromBuffer === 'function'
+        ) {
+          flac.importPictureFromBuffer(coverBuffer)
+        } else if (
+          typeof flac.importPicture === 'function'
+        ) {
+          flac.importPicture(coverBuffer)
         }
-      } catch (errCover) {
-        console.error('Gagal menyisipkan cover art:', errCover)
+      } catch (error) {
+        console.error(
+          'Gagal menyisipkan cover art:',
+          error
+        )
       }
     }
 
-    // --- EXPORT BUFFER SAFETY CHECK ---
+    // --------------------------------------------------------
+    // EXPORT
+    // --------------------------------------------------------
+
     if (typeof flac.getBuffer === 'function') {
       return flac.getBuffer()
-    } else if (typeof flac.save === 'function') {
+    }
+
+    if (typeof flac.save === 'function') {
       return flac.save()
-    } else if (flac.buffer) {
+    }
+
+    if (flac.buffer) {
       return flac.buffer
     }
 
     return audioBuffer
+  } catch (error) {
+    console.error(
+      'Gagal embed metadata FLAC:',
+      error
+    )
 
-  } catch (e) {
-    console.error('Gagal embed metadata FLAC via metaflac-js2, mengembalikan audio mentah:', e)
+    // Jangan sampai audio hilang hanya karena tagging gagal
     return audioBuffer
   }
 }
 
-let handler = async (m, { conn, text, command }) => {
+// ============================================================
+// DOWNLOAD + TAG SINGLE TRACK
+// ============================================================
+
+async function processTrack({
+  track,
+  album,
+  albumTitle,
+  artistName,
+  trackTotal,
+  quality,
+  coverBuffer,
+}) {
+  const audioUrl = await getAudioUrl(
+    track.id,
+    quality
+  )
+
+  if (!audioUrl) {
+    throw new Error(
+      `Audio URL tidak ditemukan untuk ${track.title}`
+    )
+  }
+
+  const audioBuffer = await fetchBuffer(audioUrl)
+
+  const trackArtist =
+    track?.performer?.name ||
+    track?.artist?.name ||
+    artistName ||
+    'Unknown Artist'
+
+  const syncedLyrics = await getSyncedLyrics(
+    track?.title || '',
+    trackArtist,
+    track?.duration || 0
+  )
+
+  const metadata = buildMetadata(
+    track,
+    album,
+    albumTitle,
+    artistName,
+    trackTotal
+  )
+
+  const taggedBuffer = await embedFlacMetadata(
+    audioBuffer,
+    metadata,
+    coverBuffer,
+    syncedLyrics
+  )
+
+  return {
+    buffer: taggedBuffer,
+    lyrics: syncedLyrics,
+    metadata,
+  }
+}
+
+// ============================================================
+// COMMAND HANDLER
+// ============================================================
+
+const handler = async (m, { conn, text, command }) => {
   await m.react('🎵')
 
   if (!text) {
     return conn.reply(
       m.chat,
-      `*Penggunaan Command :*\n\n` +
-      `• *Lagu (Default 16-Bit):* .qobuz <judul>\n` +
-      `• *Lagu (Hi-Res 24-Bit):* .qobuz <judul> --24bit\n\n` +
-      `• *Album ZIP (Default 16-Bit):* .album <judul>\n` +
-      `• *Album ZIP (Hi-Res 24-Bit):* .album <judul> --24bit`,
+      `*Penggunaan Command :*
+
+• *Lagu (Default 16-Bit):* .qobuz <judul>
+• *Lagu (Hi-Res 24-Bit):* .qobuz <judul> --24bit
+
+• *Album ZIP (Default 16-Bit):* .album <judul>
+• *Album ZIP (Hi-Res 24-Bit):* .album <judul> --24bit`,
       m
     )
   }
 
-  let quality = 6 
-  let cleanText = text
+  // ----------------------------------------------------------
+  // QUALITY
+  // ----------------------------------------------------------
 
-  if (text.includes('--24bit') || text.includes('--hires')) {
-    quality = 7
-    cleanText = text.replace(/--(24bit|hires)/i, '').trim()
+  let quality = QUALITY.LOSSLESS_16
+  let cleanText = text.trim()
+
+  if (
+    /--(?:24bit|hires)/i.test(cleanText)
+  ) {
+    quality = QUALITY.HIRES_24
+
+    cleanText = cleanText
+      .replace(/--(?:24bit|hires)/gi, '')
+      .trim()
   }
 
-  let bitInfo = quality === 7 ? '24-Bit Hi-Res' : '16-Bit'
+  const bitInfo =
+    quality === QUALITY.HIRES_24
+      ? '24-Bit Hi-Res'
+      : '16-Bit'
 
-  // ==========================================
-  // 1. COMMAND PLAY (SINGLE TRACK)
-  // ==========================================
+  // ==========================================================
+  // QOBUZ SINGLE
+  // ==========================================================
+
   if (command === 'qobuz') {
     try {
-      let searchUrl = `${VERCEL_BASE_URL}/api/get-music?q=${encodeURIComponent(cleanText)}&offset=0`
-      let searchRes = await fetch(searchUrl)
-      let searchJson = await searchRes.json()
+      const searchJson = await searchMusic(cleanText)
 
-      // Sesuaikan path JSON Qobuz
-      let tracks = searchJson?.data?.tracks?.items || searchJson?.tracks?.items
-      if (!tracks || tracks.length === 0) return conn.reply(m.chat, '❌ Lagu tidak ditemukan!', m)
+      const tracks =
+        searchJson?.data?.tracks?.items ||
+        searchJson?.tracks?.items
 
-      let topTrack = tracks[0]
-      let title = topTrack.title || 'Unknown Title'
-      let artist = topTrack.performer?.name || topTrack.album?.artist?.name || 'Unknown Artist'
-      let album = topTrack.album?.title || 'Single'
-      let coverUrl = topTrack.album?.image?.large || topTrack.album?.image?.small || ''
-      let duration = topTrack.duration || 0
-
-      let audioUrl = await getAudioUrl(topTrack.id, quality)
-      if (!audioUrl) return conn.reply(m.chat, '❌ Gagal mengambil link audio.', m)
-
-      let syncedLrc = await getSyncedLyrics(title, artist, duration)
-
-      let rawAudioRes = await fetch(audioUrl)
-      let rawAudioBuffer = Buffer.from(await rawAudioRes.arrayBuffer())
-
-      let metadataObj = {
-        title: title,
-        version: topTrack.version || '',
-        artist: artist,
-        albumArtist: topTrack.album?.artist?.name || artist,
-        album: album,
-        trackNumber: topTrack.track_number || 1,
-        trackTotal: topTrack.album?.tracks_count || 1,
-        discNumber: topTrack.media_number || 1,
-        discTotal: topTrack.album?.media_count || 1,
-        genre: topTrack.album?.genre?.name || topTrack.genre?.name || '',
-        label: topTrack.album?.label?.name || '',
-        composer: topTrack.composer?.name || '',
-        performer: topTrack.performers || artist,
-        copyright: topTrack.copyright || topTrack.album?.copyright || '',
-        isrc: topTrack.isrc || '',
-        upc: topTrack.album?.upc || topTrack.upc || '',
-        releaseDate: topTrack.release_date_original || topTrack.album?.release_date_original || '',
-        explicit: topTrack.parental_warning || false,
-        sampleRate: topTrack.maximum_sampling_rate ? `${topTrack.maximum_sampling_rate * 1000}` : '',
-        bitDepth: topTrack.maximum_bit_depth || '',
-        replayGain: topTrack.audio_info?.replaygain_track_gain || '',
-        replayPeak: topTrack.audio_info?.replaygain_track_peak || '',
-        isHires: topTrack.hires || topTrack.maximum_bit_depth > 16 || quality === 7
+      if (!tracks?.length) {
+        return conn.reply(
+          m.chat,
+          '❌ Lagu tidak ditemukan!',
+          m
+        )
       }
 
-      let taggedAudioBuffer = await embedFlacMetadata(rawAudioBuffer, metadataObj, coverUrl, syncedLrc)
+      const track = tracks[0]
 
-      await conn.sendMessage(m.chat, {
-        document: taggedAudioBuffer,
-        mimetype: 'audio/flac', // PENTING: Gunakan mimetype baku agar tag tidak dipotong WA
-        fileName: `${title} - ${artist}.flac`,
-      }, { quoted: m })
+      const title =
+        track?.title ||
+        'Unknown Title'
 
-    } catch (err) {
-      console.error(err)
-      conn.reply(m.chat, '❌ Terjadi kesalahan saat memproses lagu.', m)
-    }
-  } 
+      const artist =
+        track?.performer?.name ||
+        track?.album?.artist?.name ||
+        'Unknown Artist'
 
-  // ==========================================
-  // 2. COMMAND ALBUM (DOWNLOAD, TAGGING & ZIP)
-  // ==========================================
-  else if (command === 'album') {
-    try {
-      let searchUrl = `${VERCEL_BASE_URL}/api/get-music?q=${encodeURIComponent(cleanText)}&offset=0`
-      let searchRes = await fetch(searchUrl)
-      let searchJson = await searchRes.json()
+      const album =
+        track?.album?.title ||
+        'Single'
 
-      let albums = searchJson?.data?.albums?.items || searchJson?.albums?.items
-      if (!albums || albums.length === 0) return conn.reply(m.chat, '❌ Album tidak ditemukan!', m)
+      const coverUrl =
+        track?.album?.image?.large ||
+        track?.album?.image?.small ||
+        ''
 
-      let topAlbum = albums[0]
-      let albumTitle = topAlbum.title || 'Unknown Album'
-      let artistName = topAlbum.artist?.name || 'Unknown Artist'
-      let coverUrl = topAlbum.image?.large || topAlbum.image?.small || ''
+      const coverBuffer =
+        await getCoverBuffer(coverUrl)
 
-      await conn.reply(m.chat, `💿 Album: *${albumTitle} - ${artistName}*\n⚙️ Format: *FLAC ${bitInfo}*\n⏳ Memproses tagging, unduhan & membuat ZIP...`, m)
-
-      let albumDetailUrl = `${VERCEL_BASE_URL}/api/get-album?album_id=${topAlbum.id}`
-      let albumRes = await fetch(albumDetailUrl)
-      let albumJson = await albumRes.json()
-
-      let tracks = albumJson?.data?.tracks?.items || albumJson?.tracks?.items
-      if (!tracks || tracks.length === 0) return conn.reply(m.chat, '❌ Tidak ada lagu di album ini.', m)
-
-      const archive = archiver('zip', { zlib: { level: 5 } })
-      const buffers = []
-      const customStream = new Writable({
-        write(chunk, encoding, callback) {
-          buffers.push(chunk)
-          callback()
-        }
+      const result = await processTrack({
+        track,
+        album: track?.album,
+        albumTitle: album,
+        artistName: artist,
+        trackTotal:
+          track?.album?.tracks_count || 1,
+        quality,
+        coverBuffer,
       })
 
-      archive.pipe(customStream)
+      const fileName =
+        `${sanitizeFileName(title)} - ` +
+        `${sanitizeFileName(artist)}.flac`
+
+      await conn.sendMessage(
+        m.chat,
+        {
+          document: result.buffer,
+          mimetype: 'audio/flac',
+          fileName,
+        },
+        { quoted: m }
+      )
+    } catch (error) {
+      console.error(
+        'Qobuz single error:',
+        error
+      )
+
+      await conn.reply(
+        m.chat,
+        '❌ Terjadi kesalahan saat memproses lagu.',
+        m
+      )
+    }
+
+    return
+  }
+
+  // ==========================================================
+  // QOBUZ ALBUM
+  // ==========================================================
+
+  if (command === 'album') {
+    let zipFilePath = ''
+
+    try {
+      const searchJson =
+        await searchMusic(cleanText)
+
+      const albums =
+        searchJson?.data?.albums?.items ||
+        searchJson?.albums?.items
+
+      if (!albums?.length) {
+        return conn.reply(
+          m.chat,
+          '❌ Album tidak ditemukan!',
+          m
+        )
+      }
+
+      const topAlbum = albums[0]
+
+      const albumTitle =
+        topAlbum?.title ||
+        'Unknown Album'
+
+      const artistName =
+        topAlbum?.artist?.name ||
+        'Unknown Artist'
+
+      const coverUrl =
+        topAlbum?.image?.large ||
+        topAlbum?.image?.small ||
+        ''
+
+      await conn.reply(
+        m.chat,
+        `💿 Album: *${albumTitle} - ${artistName}*
+⚙️ Format: *FLAC ${bitInfo}*
+⏳ Memproses tagging, unduhan & membuat ZIP...`,
+        m
+      )
+
+      const albumJson =
+        await getAlbum(topAlbum.id)
+
+      const tracks =
+        albumJson?.data?.tracks?.items ||
+        albumJson?.tracks?.items
+
+      if (!tracks?.length) {
+        return conn.reply(
+          m.chat,
+          '❌ Tidak ada lagu di album ini.',
+          m
+        )
+      }
+
+      // --------------------------------------------------------
+      // TEMP DIRECTORY
+      // --------------------------------------------------------
+
+      await fs.promises.mkdir(
+        TMP_DIR,
+        { recursive: true }
+      )
+
+      zipFilePath = path.join(
+        TMP_DIR,
+        `album_${Date.now()}_${Math.random()
+          .toString(36)
+          .slice(2, 8)}.zip`
+      )
+
+      // --------------------------------------------------------
+      // COVER HANYA DOWNLOAD SEKALI
+      // --------------------------------------------------------
+
+      const coverBuffer =
+        await getCoverBuffer(coverUrl)
+
+      // --------------------------------------------------------
+      // ZIP STREAM
+      // --------------------------------------------------------
+
+      const outputStream =
+        fs.createWriteStream(zipFilePath)
+
+      const archive = archiver(
+        'zip',
+        {
+          zlib: {
+            level: 5,
+          },
+        }
+      )
+
+      archive.pipe(outputStream)
+
+      // --------------------------------------------------------
+      // PROCESS TRACKS
+      // --------------------------------------------------------
 
       for (let i = 0; i < tracks.length; i++) {
-        let track = tracks[i]
+        const track = tracks[i]
+
         try {
-          let audioUrl = await getAudioUrl(track.id, quality)
+          console.log(
+            `[QOBUZ] Processing ${i + 1}/${tracks.length}: ${track.title}`
+          )
 
-          if (audioUrl) {
-            let audioRes = await fetch(audioUrl)
-            let rawAudioBuffer = Buffer.from(await audioRes.arrayBuffer())
-            let trackNum = String(track.track_number || (i + 1)).padStart(2, '0')
-
-            let trackArtist = track.performer?.name || track.artist?.name || artistName
-            let syncedLrc = await getSyncedLyrics(track.title, trackArtist, track.duration || 0)
-
-            let metadataObj = {
-              title: track.title,
-              version: track.version || '',
-              artist: trackArtist,
-              albumArtist: topAlbum.artist?.name || artistName,
-              album: albumTitle,
-              trackNumber: track.track_number || (i + 1),
+          const result =
+            await processTrack({
+              track,
+              album: topAlbum,
+              albumTitle,
+              artistName,
               trackTotal: tracks.length,
-              discNumber: track.media_number || 1,
-              discTotal: topAlbum.media_count || 1,
-              genre: topAlbum.genre?.name || track.genre?.name || '',
-              label: topAlbum.label?.name || '',
-              composer: track.composer?.name || '',
-              performer: track.performers || trackArtist,
-              copyright: track.copyright || topAlbum.copyright || '',
-              isrc: track.isrc || '',
-              upc: topAlbum.upc || track.upc || '',
-              releaseDate: track.release_date_original || topAlbum.release_date_original || '',
-              explicit: track.parental_warning || false,
-              sampleRate: track.maximum_sampling_rate ? `${track.maximum_sampling_rate * 1000}` : '',
-              bitDepth: track.maximum_bit_depth || '',
-              replayGain: track.audio_info?.replaygain_track_gain || '',
-              replayPeak: track.audio_info?.replaygain_track_peak || '',
-              isHires: track.hires || track.maximum_bit_depth > 16 || quality === 7
+              quality,
+              coverBuffer,
+            })
+
+          const trackNumber =
+            String(
+              track?.track_number ||
+              i + 1
+            ).padStart(2, '0')
+
+          const fileName =
+            `${trackNumber}. ` +
+            `${sanitizeFileName(track.title)}.flac`
+
+          archive.append(
+            result.buffer,
+            {
+              name: fileName,
             }
+          )
 
-            let taggedAudioBuffer = await embedFlacMetadata(rawAudioBuffer, metadataObj, coverUrl, syncedLrc)
+          // ------------------------------------------------------
+          // LRC FILE
+          // ------------------------------------------------------
 
-            let fileName = `${trackNum}. ${track.title}.flac`
-            archive.append(taggedAudioBuffer, { name: fileName })
+          if (result.lyrics) {
+            const lrcName =
+              `${trackNumber}. ` +
+              `${sanitizeFileName(track.title)}.lrc`
 
-            if (syncedLrc) {
-              archive.append(Buffer.from(syncedLrc, 'utf-8'), { name: `${trackNum}. ${track.title}.lrc` })
-            }
+            archive.append(
+              Buffer.from(
+                result.lyrics,
+                'utf8'
+              ),
+              {
+                name: lrcName,
+              }
+            )
           }
 
-          await new Promise(resolve => setTimeout(resolve, 1000))
-        } catch (e) {
-          console.error(`Gagal memproses lagu ${track.title}:`, e)
+          // Delay untuk mengurangi kemungkinan rate-limit
+          if (i < tracks.length - 1) {
+            await sleep(REQUEST_DELAY)
+          }
+        } catch (error) {
+          console.error(
+            `Gagal memproses lagu "${track?.title}":`,
+            error
+          )
+
+          // Lanjut ke lagu berikutnya
         }
       }
 
-      await archive.finalize()
+      // --------------------------------------------------------
+      // FINALIZE ZIP
+      // --------------------------------------------------------
 
-      await new Promise(resolve => customStream.on('finish', resolve))
-      let zipBuffer = Buffer.concat(buffers)
+      await new Promise(
+        (resolve, reject) => {
+          outputStream.on(
+            'close',
+            resolve
+          )
 
-      await conn.sendMessage(m.chat, {
-        document: zipBuffer,
-        mimetype: 'application/zip',
-        fileName: `${albumTitle} - ${artistName} [FLAC ${bitInfo}].zip`,
-      }, { quoted: m })
+          outputStream.on(
+            'error',
+            reject
+          )
 
-    } catch (err) {
-      console.error(err)
-      conn.reply(m.chat, '❌ Terjadi kesalahan saat memproses album ZIP.', m)
+          archive.on(
+            'error',
+            reject
+          )
+
+          archive.finalize()
+        }
+      )
+
+      // --------------------------------------------------------
+      // STREAM ZIP KE WHATSAPP
+      // --------------------------------------------------------
+
+      const zipStream =
+        fs.createReadStream(zipFilePath)
+
+      await conn.sendMessage(
+        m.chat,
+        {
+          document: zipStream,
+          mimetype: 'application/zip',
+          fileName:
+            `${sanitizeFileName(albumTitle)} - ` +
+            `${sanitizeFileName(artistName)} ` +
+            `[FLAC ${bitInfo}].zip`,
+        },
+        { quoted: m }
+      )
+    } catch (error) {
+      console.error(
+        'Qobuz album error:',
+        error
+      )
+
+      await conn.reply(
+        m.chat,
+        '❌ Terjadi kesalahan saat memproses album ZIP.',
+        m
+      )
+    } finally {
+      // --------------------------------------------------------
+      // DELETE TEMP ZIP
+      // --------------------------------------------------------
+
+      if (
+        zipFilePath &&
+        fs.existsSync(zipFilePath)
+      ) {
+        try {
+          await fs.promises.unlink(
+            zipFilePath
+          )
+        } catch (error) {
+          console.error(
+            'Gagal menghapus temporary ZIP:',
+            error
+          )
+        }
+      }
     }
   }
 }
 
-handler.help = ['qobuz', 'album']
-handler.tags = ['downloader']
-handler.command = /^(qobuz|album)$/i
+// ============================================================
+// HANDLER CONFIG
+// ============================================================
+
+handler.help = [
+  'qobuz',
+  'album',
+]
+
+handler.tags = [
+  'downloader',
+]
+
+handler.command =
+  /^(qobuz|album)$/i
+
 handler.limit = true
 
 export default handler
+
