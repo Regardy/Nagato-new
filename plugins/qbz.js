@@ -824,21 +824,23 @@ const handler = async (m, { conn, text, command }) => {
       // STREAM ZIP KE WHATSAPP
       // --------------------------------------------------------
 
-      const zipStream =
-        fs.createReadStream(zipFilePath)
+     // KIRIM ZIP DARI PATH
+// Baileys akan membaca file berdasarkan URL/path ini.
 
-      await conn.sendMessage(
-        m.chat,
-        {
-          document: zipStream,
-          mimetype: 'application/zip',
-          fileName:
-            `${sanitizeFileName(albumTitle)} - ` +
-            `${sanitizeFileName(artistName)} ` +
-            `[FLAC ${bitInfo}].zip`,
-        },
-        { quoted: m }
-      )
+await conn.sendMessage(
+  m.chat,
+  {
+    document: {
+      url: zipFilePath,
+    },
+    mimetype: 'application/zip',
+    fileName:
+      `${sanitizeFileName(albumTitle)} - ` +
+      `${sanitizeFileName(artistName)} ` +
+      `[FLAC ${bitInfo}].zip`,
+  },
+  { quoted: m }
+)
     } catch (error) {
       console.error(
         'Qobuz album error:',
