@@ -707,20 +707,30 @@ const handler = async (m, { conn, text, command }) => {
       // ZIP STREAM
       // --------------------------------------------------------
 
-      const outputStream =
-        fs.createWriteStream(zipFilePath)
+   const outputStream = fs.createWriteStream(zipFilePath)
 
-      const archive = archiver(
-        'zip',
-        {
-          zlib: {
-            level: 5,
-          },
-        }
-      )
+const archive = archiver('zip', {
+  zlib: { level: 5 }
+})
 
-      archive.pipe(outputStream)
+archive.on('warning', err => {
+  if (err.code === 'ENOENT') {
+    console.warn('[ZIP WARNING]', err)
+  } else {
+    console.error('[ZIP WARNING]', err)
+  }
+})
 
+archive.on('error', err => {
+  console.error('[ZIP ERROR]', err)
+  outputStream.destroy(err)
+})
+
+outputStream.on('error', err => {
+  console.error('[ZIP OUTPUT ERROR]', err)
+})
+
+archive.pipe(outputStream)
       // --------------------------------------------------------
       // PROCESS TRACKS
       // --------------------------------------------------------
@@ -799,48 +809,32 @@ const handler = async (m, { conn, text, command }) => {
       // FINALIZE ZIP
       // --------------------------------------------------------
 
-      await new Promise(
-        (resolve, reject) => {
-          outputStream.on(
-            'close',
-            resolve
-          )
+    console.log('[ZIP] Finalizing...')
+await new Promise((resolve, reject) => {
+    outputStream.once('close', resolve)
+    outputStream.once('error', reject)
+    archive.once('error', reject)
 
-          outputStream.on(
-            'error',
-            reject
-          )
+    archive.finalize().catch?.(reject)
+})
 
-          archive.on(
-            'error',
-            reject
-          )
+console.log('[ZIP] Finalized successfully')
 
-          archive.finalize()
-        }
-      )
-
-      // --------------------------------------------------------
-      // STREAM ZIP KE WHATSAPP
-      // --------------------------------------------------------
-
-     // KIRIM ZIP DARI PATH
-// Baileys akan membaca file berdasarkan URL/path ini.
-
-await conn.sendMessage(
-  m.chat,
-  {
-    document: {
-      url: zipFilePath,
-    },
-    mimetype: 'application/zip',
-    fileName:
-      `${sanitizeFileName(albumTitle)} - ` +
-      `${sanitizeFileName(artistName)} ` +
-      `[FLAC ${bitInfo}].zip`,
-  },
-  { quoted: m }
+const stat = await fs.promises.stat(zipFilePath)
+console.log(
+    `[ZIP] Size: ${(stat.size / 1024 / 1024).toFixed(2)} MB`
 )
+
+console.log('[WA] Sending ZIP...')
+
+await conn.sendMessage(m.chat, {
+    document: { url: zipFilePath },
+    mimetype: 'application/zip',
+    fileName: `${albumTitle}.zip`,
+    caption: `🎵 ${albumTitle}`
+})
+
+console.log('[WA] ZIP sent successfully')
     } catch (error) {
       console.error(
         'Qobuz album error:',
