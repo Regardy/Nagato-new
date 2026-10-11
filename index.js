@@ -36,7 +36,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __lk = path.dirname(__filename);
 
 // Konfigurasi Repository & Identitas Git
-const REPO_URL = "https://Regardy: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@github.com/Regardy/Nagato-new.git"; // Ganti dengan URL bertoken kamu
+const REPO_URL = "https://Regardy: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@github.com/Regardy/Nagato-new.git"; // Ganti dengan URL bertoken kamu
 const GIT_NAME = "Regardy";
 const GIT_EMAIL = "regaf5780@gmail.com";
 
