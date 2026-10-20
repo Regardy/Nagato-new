@@ -93,16 +93,7 @@ if (fs.existsSync('./sessions/creds.json') && !conn.authState.creds.registered) 
 
 if (!conn.authState.creds.registered) {
 	console.log(chalk.bgWhite(chalk.blue('Generating code... Mohon tunggu sebentar')));
-	setTimeout(async () => {
-		try {
-			// Langsung panggil global.pairingNumber
-			let code = await conn.requestPairingCode(global.pairingNumber);
-			code = code?.match(/.{1,4}/g)?.join('-') || code;
-			console.log(chalk.black(chalk.bgGreen(` Your Pairing Code : `)), chalk.black(chalk.white(` ${code} `)));
-		} catch (e) {
-			console.log(chalk.red('Gagal meminta pairing code:'), e?.message || e);
-		}
-	}, 6000); // Delay dinaikkan ke 6 detik agar koneksi socket stabil dulu
+	// ourin-baileys: kode pairing diminta saat event 'connecting' (lihat connectionUpdate di bawah)
 }
 
 if (global.db) {
@@ -127,6 +118,19 @@ async function connectionUpdate(update) {
 
   if (connection == 'connecting') {
     console.log(chalk.redBright('⚡ Mengaktifkan Bot, Mohon tunggu sebentar...'))
+    // ourin-baileys: minta kode pairing saat connecting (sekali saja)
+    if (!global.conn.authState.creds.registered && !global._pairingRequested) {
+      global._pairingRequested = true
+      setTimeout(async () => {
+        try {
+          let code = await global.conn.requestPairingCode(global.pairingNumber)
+          code = code?.match(/.{1,4}/g)?.join('-') || code
+          console.log(chalk.black(chalk.bgGreen(` Your Pairing Code : `)), chalk.black(chalk.white(` ${code} `)))
+        } catch (e) {
+          console.log(chalk.red('Gagal meminta pairing code:'), e?.message || e)
+        }
+      }, 2500)
+    }
   } 
   else if (connection == 'open') {
     console.log(chalk.green('✅ Tersambung'))
