@@ -124,10 +124,7 @@ ${arrayMenu.map(t => `❏ MENU ${t.toUpperCase()}`).join('\n')}
     // ===== STYLE 1: BUTTON (DEFAULT) =====
     if (!menuType || (!categories[menuType] && menuType !== 'all')) {
 
-      await conn.sendMessage(m.chat, {
-        image: THUMB,
-        caption: '',
-        footer: `
+      const footerText = `
 ${toSmallCaps('hai, aku')} *${toSmallCaps(botname)}*,
 ${toSmallCaps('siap bantu kamu hari ini — pilih menu yang kamu butuhin ya.')}
 
@@ -150,33 +147,52 @@ ${global.dmenub2 || '┊'} Ⓛ = ${toSmallCaps('limit')}
 ${global.dmenub2 || '┊'} Ⓞ = ${toSmallCaps('owner')}
 ${global.dmenub2 || '┊'} Ⓐ = ${toSmallCaps('admin')}
 ${global.dmenuf || '┗––––––––––✦'}
-`.trim(),
+`.trim()
 
-        optionText: ' Pilih Kategori',
-        optionTitle: ' Menu Tersedia',
-        offerText: 'ꪀꪖᧁꪖꪻꪮ',
-        offerCode: 'nagato apayah',
-        offerUrl: 'https://whatsapp.com/channel/0029VaUeCulAojYxj9JKd91f',
-        offerExpiration: Date.now() + 86400000,
-
-        nativeFlow: [
-          {
-            text: ' Pilih Kategori Menu',
+      // Format resmi ourin-baileys: interactiveMessage + buttons (single_select / cta_url / quick_reply).
+      // Format lama (nativeFlow/optionText/offerText) tak didukung ourin.
+      const buttons = [
+        {
+          name: 'single_select',
+          buttonParamsJson: JSON.stringify({
+            title: ' Pilih Kategori Menu',
             sections: [
               {
                 title: ` Semua Kategori (${arrayMenu.length})`,
+                highlight_label: `${arrayMenu.length} kategori`,
                 rows: arrayMenu.map(v => ({
-                  header: '',
                   title: `${global.pmenus || '📌'} ${formatTag(v)}`,
                   description: `Lihat menu ${formatTag(v)}`,
                   id: `${usedPrefix}${command} ${v}`
                 }))
               }
             ]
-          },
-          { text: ' All Menu', id: `${usedPrefix}${command} all` },
-          { text: ' Channel', url: 'https://whatsapp.com/channel/0029VaUeCulAojYxj9JKd91f' }
-        ]
+          })
+        },
+        {
+          name: 'quick_reply',
+          buttonParamsJson: JSON.stringify({
+            display_text: ' All Menu',
+            id: `${usedPrefix}${command} all`
+          })
+        },
+        {
+          name: 'cta_url',
+          buttonParamsJson: JSON.stringify({
+            display_text: ' Channel',
+            url: 'https://whatsapp.com/channel/0029VaUeCulAojYxj9JKd91f'
+          })
+        }
+      ]
+
+      await conn.sendMessage(m.chat, {
+        interactiveMessage: {
+          title: '',
+          footer: footerText,
+          header: '',
+          image: THUMB,
+          buttons
+        }
       }, { quoted: m })
 
       if (MENU_SOUND) {
