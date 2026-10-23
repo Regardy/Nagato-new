@@ -161,6 +161,7 @@ ${global.dmenuf || '┗––––––––––✦'}
                 title: ` Semua Kategori (${arrayMenu.length})`,
                 highlight_label: `${arrayMenu.length} kategori`,
                 rows: arrayMenu.map(v => ({
+                  header: '',
                   title: `${global.pmenus || '📌'} ${formatTag(v)}`,
                   description: `Lihat menu ${formatTag(v)}`,
                   id: `${usedPrefix}${command} ${v}`

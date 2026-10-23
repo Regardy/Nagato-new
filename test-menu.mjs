@@ -63,6 +63,7 @@ const selParams = JSON.parse(sel.buttonParamsJson)
 assert.ok(selParams.sections, 'single_select punya sections')
 assert.ok(selParams.sections[0].rows.length >= 2, 'rows berisi kategori')
 for (const row of selParams.sections[0].rows) {
+  assert.ok('header' in row, 'row.header ada (WA butuh field ini)')
   assert.ok(row.title, 'row.title ada')
   assert.ok(row.id, 'row.id ada')
   assert.ok(row.id.startsWith('.'), `row.id harus prefix command: ${row.id}`)
