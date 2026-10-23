@@ -96,5 +96,9 @@
   },
   "overrides": {
     "sharp": "^0.34.3"
+  },
+  "allowScripts": {
+    "sharp": false,
+    "protobufjs": true
   }
 }
