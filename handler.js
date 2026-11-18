@@ -1,4 +1,5 @@
 import { smsg } from './lib/simple.js';
+import { buttonReplyId } from './lib/button-compat.js';
 import { generateWAMessageFromContent, proto } from 'baileys'
 import { format } from 'util';
 import { fileURLToPath } from 'url';
@@ -57,41 +58,15 @@ export async function handler(chatUpdate) {
 		if (m.isBaileys) return
 		if (global.autoUpdateSilent) return // bot diam 2 menit saat auto update
 
-		// ========================================================
-		// 🔓 BRUTE-FORCE EXTRACTOR TOMBOL MODERN (FIX NO-ERROR & NO-DOUBLE)
-		// ========================================================
+		// Normalize legacy, list, and native-flow button responses before plugin dispatch.
 		try {
-			const rawMsg = m.message;
-			if (rawMsg && (rawMsg.buttonsResponseMessage || rawMsg.listResponseMessage || rawMsg.templateButtonReplyMessage || rawMsg.interactiveResponseMessage || m.mtype === 'InteractiveResponse')) {
-				let buttonId = '';
-				if (rawMsg.buttonsResponseMessage) {
-					buttonId = rawMsg.buttonsResponseMessage.selectedButtonId;
-				} else if (rawMsg.listResponseMessage) {
-					buttonId = rawMsg.listResponseMessage.singleSelectReply?.selectedRowId;
-				} else if (rawMsg.templateButtonReplyMessage) {
-					buttonId = rawMsg.templateButtonReplyMessage.selectedId;
-				} else {
-					let targetBody = rawMsg.interactiveResponseMessage || rawMsg.interactiveResponse || m.msg;
-					let nativeFlowBody = targetBody?.nativeFlowResponseMessage || targetBody?.nativeFlowInterfaceResponseMessage || rawMsg.interactiveResponseBody?.nativeFlowInterfaceResponseBody;
-					let params = nativeFlowBody?.paramsJson || rawMsg.interactiveResponseBody?.nativeFlowInterfaceResponseBody?.selectedButtonId;
-					
-					if (params) {
-						if (typeof params === 'string' && params.startsWith('{')) {
-							buttonId = JSON.parse(params).id || JSON.parse(params).rowId || '';
-						} else {
-							buttonId = params;
-						}
-					}
-				}
-
-				// FIX: Hanya suntik m.text (Aman dari pembatasan getter Baileys)
-				if (buttonId) {
-					m.text = buttonId;
-					m.isCommand = true;
-				}
+			const buttonId = buttonReplyId(m.message)
+			if (buttonId) {
+				m.text = buttonId
+				m.isCommand = true
 			}
 		} catch (err) {
-			console.error('Gagal bypass parsing tombol di handler:', err);
+			console.error('Gagal membaca respons tombol:', err)
 		}
 		// ==================
 		// 📊 RE-MAPPING SENDER (ANTIDOTE FOR LID & NaN BUG)

@@ -93,7 +93,7 @@ if (fs.existsSync('./sessions/creds.json') && !conn.authState.creds.registered) 
 
 if (!conn.authState.creds.registered) {
 	console.log(chalk.bgWhite(chalk.blue('Generating code... Mohon tunggu sebentar')));
-	// ourin-baileys: kode pairing diminta saat event 'connecting' (lihat connectionUpdate di bawah)
+	// Baileys meminta kode pairing saat event 'connecting' (lihat connectionUpdate di bawah)
 }
 
 if (global.db) {

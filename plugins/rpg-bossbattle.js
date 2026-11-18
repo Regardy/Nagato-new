@@ -1,4 +1,3 @@
-let { MessageType } = (await import('baileys')).default
 
 function pickRandom(list) {
   return list[Math.floor(Math.random() * list.length)]

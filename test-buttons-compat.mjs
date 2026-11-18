@@ -66,4 +66,19 @@ assert.equal(buttonReplyId({ interactiveResponseMessage: { nativeFlowResponseMes
 assert.equal(buttonReplyId({ buttonsResponseMessage: { selectedButtonId: '.old' } }), '.old')
 assert.equal(buttonReplyId({ ephemeralMessage: { message: { listResponseMessage: { singleSelectReply: { selectedRowId: '.wrapped' } } } } }), '.wrapped')
 assert.equal(buttonReplyId({ interactiveResponseMessage: { nativeFlowResponseMessage: { paramsJson: '{' } } }), '')
+assert.equal(buttonReplyId({ interactiveResponseBody: { nativeFlowInterfaceResponseBody: { selectedButtonId: '.direct' } } }), '.direct')
+const nestedButtonReply = {
+  viewOnceMessageV2: {
+    message: {
+      ephemeralMessage: {
+        message: {
+          interactiveResponseMessage: {
+            nativeFlowResponseMessage: { paramsJson: '{"id":".nested"}' }
+          }
+        }
+      }
+    }
+  }
+}
+assert.equal(buttonReplyId(nestedButtonReply), '.nested')
 console.log('OK socket send/relay integration and button response parsing')

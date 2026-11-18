@@ -149,8 +149,7 @@ ${global.dmenub2 || '┊'} Ⓐ = ${toSmallCaps('admin')}
 ${global.dmenuf || '┗––––––––––✦'}
 `.trim()
 
-      // Format resmi ourin-baileys: interactiveMessage + buttons (single_select / cta_url / quick_reply).
-      // Format lama (nativeFlow/optionText/offerText) tak didukung ourin.
+      // Buttons use Baileys native-flow payloads; the socket compatibility layer also converts legacy button descriptors.
       const buttons = [
         {
           name: 'single_select',
