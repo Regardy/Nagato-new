@@ -7,8 +7,13 @@ import os from 'os'
 console.log('[TMP DIR]', os.tmpdir())
 
 
-import yargs from 'yargs';
-import cfonts from 'cfonts';
+import { ensureDependencies } from './lib/ensure-dependencies.js';
+
+ensureDependencies();
+const [{ default: yargs }, { default: cfonts }] = await Promise.all([
+  import('yargs'),
+  import('cfonts')
+]);
 import { fileURLToPath } from 'url';
 import { join, dirname } from 'path';
 import { createRequire } from 'module';
@@ -36,7 +41,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __lk = path.dirname(__filename);
 
 // Konfigurasi Repository & Identitas Git
-const REPO_URL = "https://Regardy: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@github.com/Regardy/Nagato-new.git"; // Ganti dengan URL bertoken kamu
+const REPO_URL = "https://github.com/Regardy/Nagato-new.git";
 const GIT_NAME = "Regardy";
 const GIT_EMAIL = "regaf5780@gmail.com";
 

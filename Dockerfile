@@ -1,11 +1,11 @@
-FROM node:18
+FROM node:26
 
 # Set working directory
 WORKDIR /usr/src/app
 
-# Copy package files and install dependencies
-COPY package.json ./
-RUN npm install
+# Copy the lockfile and install configuration for reproducible installs.
+COPY package.json package-lock.json .npmrc ./
+RUN npm ci
 
 # Install system dependencies
 RUN apt-get update && \
