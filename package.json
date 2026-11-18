@@ -44,7 +44,7 @@
     "archiver": "^7.0.1",
     "awesome-phonenumber": "^5.10.0",
     "axios": "^1.4.0",
-    "baileys": "npm:ourin-baileys@^9.0.21",
+    "baileys": "npm:@whiskeysockets/baileys@7.0.0-rc14",
     "bing-translate-api": "^4.0.2",
     "canvas": "npm:@napi-rs/canvas@^0.1.99",
     "cfonts": "^3.2.0",
