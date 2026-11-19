@@ -19,7 +19,6 @@ import { join, dirname } from 'path';
 import { createRequire } from 'module';
 import { createInterface } from 'readline';
 import { setupMaster, fork } from 'cluster';
-import { watchFile, unwatchFile } from 'fs';
 
 // Setup console output
 const { say } = cfonts;
@@ -32,47 +31,6 @@ say('Lightweight\nWhatsApp Bot', { font: 'chrome', align: 'center', gradient: ['
 say(`'${name}' By @${author.name || author}`, { font: 'console', align: 'center', gradient: ['red', 'magenta'] });
 
 console.log('🐾 Starting...'); 
-import { execSync } from 'child_process';
-import fs from 'fs';
-import path from 'path';
-
-// Menentukan __dirname untuk lingkungan ESM
-const __filename = fileURLToPath(import.meta.url);
-const __lk = path.dirname(__filename);
-
-// Konfigurasi Repository & Identitas Git
-const REPO_URL = "https://github.com/Regardy/Nagato-new.git";
-const GIT_NAME = "Regardy";
-const GIT_EMAIL = "regaf5780@gmail.com";
-
-function ensureGitSetup() {
-  try {
-    // 1. Cek apakah folder .git sudah ada
-    if (!fs.existsSync(path.join(__lk, '.git'))) {
-      console.log('[GitSetup] Folder .git tidak ditemukan. Memulai setup awal Git...');
-      execSync('git init', { stdio: 'inherit' });
-      execSync(`git remote add origin ${REPO_URL}`, { stdio: 'inherit' });
-      execSync('git fetch origin', { stdio: 'inherit' });
-      execSync('git checkout -f main || git checkout -f master', { stdio: 'inherit' });
-      console.log('[GitSetup] Inisialisasi Git berhasil!');
-    }
-
-    // 2. Set konfigurasi user & amankan database.json agar tidak bentrok
-    execSync(`git config user.name "${GIT_NAME}"`);
-    execSync(`git config user.email "${GIT_EMAIL}"`);
-    
-    if (fs.existsSync(path.join(__lk, 'database.json'))) {
-      execSync('git update-index --assume-unchanged database.json', { stdio: 'ignore' });
-    }
-
-  } catch (error) {
-    console.error('[GitSetup] Gagal melakukan setup Git otomatis:', error.message);
-  }
-}
-
-// Jalankan fungsi setup sebelum bot dinyalakan
-ensureGitSetup();
-
 
 var isRunning = false;
 
@@ -113,11 +71,6 @@ function start(file) {
       console.log('[🔄 Restarting worker due to non-zero exit code...');
       return start(file);
     }
-    
-    watchFile(args[0], () => {
-      unwatchFile(args[0]);
-      start(file);
-    });
   });
 
   let opts = yargs(process.argv.slice(2)).exitProcess(false).parse();
