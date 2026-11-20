@@ -56,7 +56,7 @@ export async function handler(chatUpdate) {
 		if (!m.message) return
 		if (m.key.fromMe) return
 		if (m.isBaileys) return
-		if (global.autoUpdateSilent) return // bot diam 2 menit saat auto update
+
 
 		// Normalize legacy, list, and native-flow button responses before plugin dispatch.
 		try {
