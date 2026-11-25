@@ -1,6 +1,10 @@
-process.env.TMPDIR = '/home/container/tmp'
-process.env.TMP = '/home/container/tmp'
-process.env.TEMP = '/home/container/tmp'
+import { mkdirSync } from 'node:fs'
+
+const tempDir = process.env.TMPDIR || process.env.TMP || process.env.TEMP || fileURLToPath(new URL('./tmp', import.meta.url))
+mkdirSync(tempDir, { recursive: true })
+process.env.TMPDIR = tempDir
+process.env.TMP = tempDir
+process.env.TEMP = tempDir
 
 import os from 'os'
 

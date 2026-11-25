@@ -39,6 +39,15 @@ const findParticipant = (participants = [], jid = '') => {
 }
 
 
+export function allowPrivateChatMessage(m, conn, userData = {}) {
+  if (m.isCommand) return true
+  const audioSticker = global.plugins?.['sticker-audiosticker.js']
+  if (audioSticker && !audioSticker.disabled && typeof audioSticker.acceptsSessionInput === 'function' &&
+    audioSticker.acceptsSessionInput.call(conn, m, { conn, userData }) === true) return true
+  const body = typeof m.text === 'string' ? m.text.trim() : ''
+  return /^[.!#/$]/.test(body) && Boolean(body.slice(1).trim())
+}
+
 export async function handler(chatUpdate) {
 	if (!chatUpdate) return;
 	this.pushMessage(chatUpdate.messages).catch(console.error);
@@ -121,17 +130,7 @@ export async function handler(chatUpdate) {
 		// =======================================================
 		// 🔓 PRIVATE CHAT UNLOCKED (SINKRONISASI COUPLING TOMBOL)
 		// =======================================================
-		const prefix = /^[.!#/$]/
-
-		if (!isGroup) {
-			const body = typeof m.text === 'string' ? m.text.trim() : ''
-			// Jika terdeteksi isCommand dari tombol interaktif, bypass validasi prefix mentah chat pribadi
-			if (!m.isCommand) {
-				if (!prefix.test(body)) return
-				const cmd = body.slice(1).trim()
-				if (!cmd) return
-			}
-		}
+		if (!isGroup && !allowPrivateChatMessage(m, this, userData)) return
 
 		// ==================
 		// 🚫 GC / PC ONLY OPTIONS
@@ -256,6 +255,7 @@ export async function handler(chatUpdate) {
 						participants,
 						groupMetadata,
 						user: groupUser ,
+						userData,
 						bot,
 						isROwner,
 						isOwner,
@@ -359,6 +359,7 @@ export async function handler(chatUpdate) {
 					participants,
 					groupMetadata,
 					user: groupUser ,
+					userData,
 					bot,
 					isROwner,
 					isOwner,

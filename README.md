@@ -63,6 +63,19 @@ Kirim gambar dengan caption:
 .sticker
 ```
 
+### ▶️ Membuat Audio Sticker
+
+- Kirim/reply **foto, GIF, atau stiker** dengan `.audiosticker`, lalu kirim **audio/voice note/video** ke chat yang sama dalam **60 detik**. Sesi terpisah untuk setiap pengirim, termasuk di grup.
+- Kirim/reply **video maksimal 25 detik** dengan `.audiosticker` untuk langsung membuat stiker animasi dengan suara video. Video tanpa jalur audio membuka sesi untuk suara terpisah.
+- Foto yang di-reply ke audio, atau audio yang di-reply ke foto, dapat langsung digabung dengan perintah yang sama.
+- Audio yang lebih panjang dipotong menjadi **25 detik**. Batas input **20 MB**; stiker hasil maksimal **880 KiB**.
+- Pack/author default mengikuti `global.stickpack` dan `global.stickauth`. Custom: `.audiosticker Nama Pack|Author`. Batalkan: `.audiosticker batal`.
+- Alias: `.stikeraudio`, `.stickeraudio`, `.figurinhasom`, `.saudio`. Memakai **1 limit per command**; media lanjutan tanpa command tidak memakai limit tambahan.
+
+Membutuhkan `ffmpeg` dan `ffprobe` dengan encoder `libwebp`/`libopus`, serta dependency `sharp` dan `node-webpmux` yang sudah ada di proyek. Jalankan `npm run test:audiosticker` untuk pemeriksaan offline.
+
+**Kompatibilitas:** format Audio Sticker memakai field protobuf tambahan yang belum ada dalam schema Baileys resmi. Shim hanya menambah field tersebut saat pengiriman, tanpa mengganti library atau menyunting `node_modules`. Tes lokal memeriksa konversi, metadata, encoding, dan sesi; tampilan serta pemutaran suara tetap perlu dicoba pada aplikasi WhatsApp penerima.
+
 ### ▶️ Download Video TikTok
 ```
 .tiktok https://vt.tiktok.com/xxxx
