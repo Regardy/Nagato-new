@@ -25,32 +25,31 @@ const check = async (name, run) => {
   console.log(`OK ${name}`)
 }
 
-await check('protobuf audio sticker roundtrip, nesting, dan pesan biasa tetap identik', async () => {
+await check('stiker root WhatsApp dengan extension audio ter-roundtrip dan pesan biasa tetap identik', async () => {
   await media.ensurePatched()
   const once = proto.Message.encode
   await media.ensurePatched()
   assert.equal(proto.Message.encode, once, 'Patch tidak boleh dipasang dua kali')
   const input = {
-    audioStickerMessage: { message: { stickerMessage: {
+    stickerMessage: {
       mimetype: 'image/webp', width: 512, height: 512, isAnimated: false,
       audioMessage: { mimetype: 'audio/ogg; codecs=opus', ptt: true, seconds: 3, waveform: Buffer.from([1, 2, 3]) }
-    } } },
+    },
     messageContextInfo: { messageSecret: Buffer.alloc(32, 7) }
   }
   const before = JSON.stringify(input)
   const encoded = Buffer.from(proto.Message.encode(input).finish())
-  assert.ok(encoded.includes(Buffer.from([0xb2, 0x08])), 'Field luar harus 134')
-  assert.ok(encoded.includes(Buffer.from([0xd2, 0x01])), 'Field audio pada stiker harus 26')
+  assert.ok(encoded.includes(Buffer.from([0xd2, 0x01])), 'Root message harus berupa stickerMessage standar')
   const decoded = proto.Message.decode(encoded)
-  assert.equal(decoded.audioStickerMessage.message.stickerMessage.audioMessage.seconds, 3)
-  assert.equal(decoded.audioStickerMessage.message.stickerMessage.audioMessage.ptt, true)
-  assert.ok(!Object.hasOwn(decoded, 'stickerMessage'), 'Tidak ada stiker biasa ganda di root')
+  assert.equal(decoded.stickerMessage.audioMessage.seconds, 3)
+  assert.equal(decoded.stickerMessage.audioMessage.ptt, true)
+  assert.equal(decoded.stickerMessage.isAnimated, false)
   assert.equal(decoded.messageContextInfo.messageSecret.length, 32)
   const copied = proto.Message.fromObject(proto.Message.toObject(decoded, { bytes: String }))
   assert.deepEqual(Buffer.from(proto.Message.encode(copied).finish()), encoded)
   const nested = { deviceSentMessage: { destinationJid: '123@s.whatsapp.net', message: input } }
   const nestedDecoded = proto.Message.decode(proto.Message.encode(nested).finish())
-  assert.equal(nestedDecoded.deviceSentMessage.message.audioStickerMessage.message.stickerMessage.audioMessage.seconds, 3)
+  assert.equal(nestedDecoded.deviceSentMessage.message.stickerMessage.audioMessage.seconds, 3)
   assert.equal(JSON.stringify(input), before, 'Encoding/conversion tidak boleh mengubah input')
   for (let index = 0; index < ordinary.length; index++) {
     assert.deepEqual(Buffer.from(proto.Message.encode(ordinary[index]).finish()), ordinaryBytes[index])
@@ -171,12 +170,12 @@ await check('GIF dan WebP animasi tetap bergerak; relay mengirim satu paket medi
     assert.equal(relays[0].chat, 'test@g.us')
     assert.deepEqual(relays[0].options.additionalAttributes, { type: 'media', mediatype: 'sticker' })
     const decoded = proto.Message.decode(relays[0].wire)
-    const combined = decoded.audioStickerMessage.message.stickerMessage
+    const combined = decoded.stickerMessage
     assert.equal(combined.isAnimated, true)
     assert.equal(combined.audioMessage.ptt, true)
     assert.equal(combined.audioMessage.seconds, 1)
     assert.equal(decoded.messageContextInfo.messageSecret.length, 32)
-    assert.ok(!Object.hasOwn(relays[0].payload, 'stickerMessage'))
+    assert.ok(!Object.hasOwn(relays[0].payload, 'audioStickerMessage'))
   } finally { await fs.rm(dir, { recursive: true, force: true }) }
 })
 

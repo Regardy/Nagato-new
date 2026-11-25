@@ -61,7 +61,7 @@ const photo = (chat, sender, extra = {}) => message(chat, sender, {
 })
 
 assert.ok(existsSync(new URL('./plugins/sticker-audiosticker.js', import.meta.url)), 'Plugin audio sticker belum dipasang')
-const { default: handler, detectMediaInfo } = await import('./plugins/sticker-audiosticker.js')
+const { default: handler, detectMediaInfo, downloadAudioUrl } = await import('./plugins/sticker-audiosticker.js')
 let checks = 0
 const check = async (name, run) => {
   await run()
@@ -109,6 +109,57 @@ await check('foto membuka sesi 60 detik, custom pack, dan batal membersihkan ses
   assert.match(conn.replies.at(-1).text, /dibatalkan/)
 })
 
+await check('reply media + URL audio langsung mengirim satu audio sticker seperti referensi', async () => {
+  const { audio } = await fixtures()
+  const requests = []
+  const conn = createConn()
+  const quotedImage = {
+    mtype: 'imageMessage', mimetype: 'image/png',
+    messages: { imageMessage: { mimetype: 'image/png' } },
+    download: async () => imageInput
+  }
+  await handler(message('reference@g.us', 'user@s.whatsapp.net', { quoted: quotedImage }), {
+    conn, usedPrefix: '.', command: 'saudio', text: 'https://cdn.example.com/sound.wav',
+    downloadAudioUrl: async url => { requests.push(url); return { buffer: audio, ext: 'wav' } }
+  })
+  assert.deepEqual(requests, ['https://cdn.example.com/sound.wav'], 'Audio URL dari argumen command harus diunduh')
+  assert.equal(conn.relays.length, 1, 'Harus langsung merelay audio sticker, bukan hanya membuka sesi')
+  assert.equal(conn.audioStickerSessions.size, 0)
+  const sticker = conn.relays[0].payload.stickerMessage
+  assert.equal(sticker.audioMessage.ptt, true)
+  assert.equal(sticker.audioMessage.mimetype, 'audio/ogg; codecs=opus')
+})
+
+await check('audio URL hanya diunduh dari HTTPS publik, dibatasi, dan host DNS dipin saat request', async () => {
+  let requestedUrl
+  let requestOptions
+  const audioBytes = Buffer.from('offline audio bytes')
+  const downloaded = await downloadAudioUrl('https://cdn.example.com/sound.wav', {
+    resolveHost: async (hostname, options) => {
+      assert.equal(hostname, 'cdn.example.com')
+      assert.deepEqual(options, { all: true, verbatim: true })
+      return [{ address: '8.8.8.8', family: 4 }]
+    },
+    request: async (url, options) => {
+      requestedUrl = url
+      requestOptions = options
+      return { data: audioBytes, headers: { 'content-type': 'audio/wav' } }
+    }
+  })
+  assert.equal(requestedUrl, 'https://cdn.example.com/sound.wav')
+  assert.equal(requestOptions.responseType, 'arraybuffer')
+  assert.equal(requestOptions.maxRedirects, 0)
+  assert.equal(requestOptions.maxContentLength, 20 * 1024 * 1024)
+  let pinnedAddress
+  requestOptions.httpsAgent.options.lookup('cdn.example.com', {}, (error, address, family) => {
+    assert.equal(error, null)
+    pinnedAddress = { address, family }
+  })
+  assert.deepEqual(pinnedAddress, { address: '8.8.8.8', family: 4 })
+  assert.deepEqual(downloaded, { buffer: audioBytes, ext: 'wav' })
+  await assert.rejects(downloadAudioUrl('https://127.0.0.1/audio.mp3'), /host publik/)
+})
+
 await check('audio lanjutan menggabungkan suara dan menutup sesi', async () => {
   const conn = createConn()
   const { audio } = await fixtures()
@@ -117,7 +168,7 @@ await check('audio lanjutan menggabungkan suara dan menutup sesi', async () => {
   await handler(input, { conn, text: '', command: 'audiosticker' })
   assert.equal(conn.relays.length, 1, 'Audio lanjutan belum dikonsumsi')
   assert.equal(conn.audioStickerSessions.size, 0)
-  const sticker = conn.relays[0].payload.audioStickerMessage.message.stickerMessage
+  const sticker = conn.relays[0].payload.stickerMessage
   assert.equal(sticker.isAnimated, false)
   assert.equal(sticker.audioMessage.seconds, 1)
   assert.deepEqual(conn.uploads.map(upload => upload.type), ['audio', 'sticker'])
@@ -130,7 +181,7 @@ await check('video bersuara langsung dikirim; hanya video tanpa audio membuka se
   await handler(input, { conn, text: '' })
   assert.equal(conn.relays.length, 1, 'Video belum otomatis menjadi stiker + suara')
   assert.equal(conn.audioStickerSessions.size, 0)
-  assert.equal(conn.relays[0].payload.audioStickerMessage.message.stickerMessage.isAnimated, true)
+  assert.equal(conn.relays[0].payload.stickerMessage.isAnimated, true)
   const silentConn = createConn()
   const silentInput = { ...input, download: async () => silent }
   await handler(silentInput, { conn: silentConn, text: '' })
@@ -177,7 +228,7 @@ await check('before menerima audio/video tanpa command dan mengabaikan pesan lai
     assert.equal(handler.acceptsSessionInput(input, { conn }), true)
     assert.equal(await handler.before(input, { conn, match: [null, /^\./] }), true)
     assert.equal(conn.relays.length, 1)
-    assert.equal(conn.relays[0].payload.audioStickerMessage.message.stickerMessage.isAnimated, false, 'Video lanjutan hanya menyumbangkan suara')
+    assert.equal(conn.relays[0].payload.stickerMessage.isAnimated, false, 'Video lanjutan hanya menyumbangkan suara')
     assert.equal(conn.audioStickerSessions.size, 0)
   }
   const conn = createConn()
@@ -337,7 +388,13 @@ await check('loader asli main.js memuat plugin baru bersama plugin lama', async 
   const source = await fs.readFile(new URL('./main.js', import.meta.url), 'utf8')
   const body = source.match(/async function filesInit\(\) \{[\s\S]*?\n\}/)?.[0]
   const filter = source.match(/const pluginFilter = .*;/)?.[0]
+  const configuredFolder = source.match(/const pluginFolder = global\.__dirname\(join\(__dirname, ['"](.+?)['"]\)\);/)?.[1]
   assert.ok(body && filter, 'Kontrak loader harus terbaca dari main.js')
+  assert.ok(configuredFolder, 'Path plugin utama harus terbaca dari main.js')
+  const projectRoot = path.dirname(fileURLToPath(new URL('./main.js', import.meta.url)))
+  const actualPluginFolder = path.resolve(projectRoot, configuredFolder)
+  assert.ok(existsSync(actualPluginFolder), `Folder plugin utama tidak ditemukan: ${actualPluginFolder}`)
+  assert.ok(existsSync(path.join(actualPluginFolder, 'sticker-audiosticker.js')), 'Plugin audio sticker harus berada di folder yang benar-benar dipindai loader')
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'test-audiosticker-loader-'))
   const oldPlugins = global.plugins
   const oldFilename = global.__filename

@@ -1,5 +1,9 @@
 /* Audio Sticker — adaptasi script Nimzz untuk NAGATO MD. */
 import { downloadContentFromMessage, downloadMediaMessage } from 'baileys'
+import axios from 'axios'
+import { lookup } from 'node:dns/promises'
+import { isIP } from 'node:net'
+import https from 'node:https'
 import pino from 'pino'
 import { buildStickerWithExif, buildAudioMessageFromBuffer, sendCombinedAudioSticker, isWebpAnimated, MAX_DURATION, MAX_MEDIA_BYTES } from '../lib/audio-sticker.js'
 
@@ -136,6 +140,72 @@ function audioExt(info) {
     : /wav/.test(info.mime) ? 'wav' : /mp4|m4a|aac/.test(info.mime) ? 'm4a' : 'mp3'
 }
 
+function isPublicIp(address) {
+  const family = isIP(address)
+  if (family === 4) {
+    const [a, b, c] = address.split('.').map(Number)
+    return !(a === 0 || a === 10 || a === 127 || a >= 224 ||
+      (a === 100 && b >= 64 && b <= 127) ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) ||
+      (a === 192 && b === 0) ||
+      (a === 198 && (b === 18 || b === 19 || b === 51 && c === 100)) ||
+      (a === 203 && b === 0 && c === 113))
+  }
+  if (family !== 6 || address.includes('.')) return false
+  const first = Number.parseInt(address.split(':')[0] || '0', 16)
+  return (first & 0xe000) === 0x2000 && !/^2001:db8:/i.test(address)
+}
+
+function audioExtFromUrl(url, mime = '') {
+  const type = mime.toLowerCase().split(';', 1)[0].trim()
+  if (/ogg|opus/.test(type)) return 'ogg'
+  if (/wav/.test(type)) return 'wav'
+  if (/flac/.test(type)) return 'flac'
+  if (/aac/.test(type)) return 'aac'
+  if (/mp4|m4a/.test(type)) return 'm4a'
+  const suffix = new URL(url).pathname.match(/\.([a-z0-9]{2,5})$/i)?.[1]?.toLowerCase()
+  return ['mp3', 'wav', 'ogg', 'opus', 'm4a', 'mp4', 'aac', 'flac', 'webm'].includes(suffix) ? suffix : 'mp3'
+}
+
+export async function downloadAudioUrl(value, { resolveHost = lookup, request = axios.get } = {}) {
+  let url
+  try { url = new URL(value) } catch { throw new Error('URL audio tidak valid.') }
+  if (url.protocol !== 'https:' || url.username || url.password || !url.hostname || isIP(url.hostname)) {
+    throw new Error('URL audio harus HTTPS dari host publik.')
+  }
+  if (/^(localhost|.*\.(localhost|local|lan|internal|intranet|home\.arpa|test|invalid))$/i.test(url.hostname)) {
+    throw new Error('URL audio harus mengarah ke host publik.')
+  }
+  const addresses = await resolveHost(url.hostname, { all: true, verbatim: true })
+  const address = addresses.find(item => isPublicIp(item.address))
+  if (!address) throw new Error('Host URL audio tidak mengarah ke IP publik.')
+  const agent = new https.Agent({
+    lookup: (_hostname, options, callback) => {
+      const record = { address: address.address, family: address.family }
+      if (options?.all) callback(null, [record])
+      else callback(null, record.address, record.family)
+    }
+  })
+  try {
+    const response = await request(url.href, {
+      responseType: 'arraybuffer', timeout: 25_000, maxRedirects: 0,
+      maxContentLength: MAX_MEDIA_BYTES, maxBodyLength: MAX_MEDIA_BYTES,
+      httpsAgent: agent, proxy: false,
+      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; AudioStickerBot/1.0)' }
+    })
+    const buffer = Buffer.from(response.data || [])
+    if (!buffer.length) throw new Error('File audio dari URL kosong.')
+    if (buffer.length > MAX_MEDIA_BYTES) throw new Error('Ukuran audio dari URL maksimal 20 MB.')
+    return { buffer, ext: audioExtFromUrl(url.href, response.headers?.['content-type']) }
+  } catch (error) {
+    if (error.message?.includes('File audio') || error.message?.includes('Ukuran audio')) throw error
+    const status = error.response?.status
+    throw new Error(status ? `Gagal mengunduh audio dari URL (HTTP ${status}).` : `Gagal mengunduh audio dari URL: ${error.message}`)
+  } finally { agent.destroy() }
+}
+
 async function consumeSession(m, extra, session, target, self) {
   const { conn, send, react } = context(m, extra, self)
   const signal = session.controller.signal
@@ -162,10 +232,11 @@ async function consumeSession(m, extra, session, target, self) {
 
 function helpText(prefix, command) {
   return `*AUDIO STICKER*\n\n` +
-    `• Kirim/reply foto atau stiker dengan ${prefix}${command}, lalu kirim audio, voice note, atau video dalam 60 detik.\n` +
-    `• Kirim/reply video maksimal 25 detik dengan ${prefix}${command} untuk stiker bergerak + suara video.\n` +
-    `• Pack custom: ${prefix}${command} Pack|Author\n` +
-    `• Batalkan: ${prefix}${command} batal\n\nAudio dipotong maksimal 25 detik.`
+    `• Reply foto/stiker dengan ${prefix}${command} <URL audio> untuk langsung mengirim Audio Sticker.\n` +
+    `• Alternatif: kirim/reply foto atau stiker dengan command tanpa URL, lalu kirim audio/video dalam 60 detik.\n` +
+    `• Reply video maksimal 25 detik dengan ${prefix}${command} untuk memakai suara dari video.\n` +
+    `• Pack custom pada mode sesi: ${prefix}${command} Pack|Author\n` +
+    `• Batalkan sesi: ${prefix}${command} batal\n\nAudio dipotong maksimal 25 detik.`
 }
 
 async function handler(m, extra = {}) {
@@ -185,14 +256,44 @@ async function handler(m, extra = {}) {
   if (active && Date.now() >= active.expiresAt) { clearSession(conn, key, active); active = null }
   const own = detectMediaInfo(m)
   const quoted = detectMediaInfo(m.quoted)
+  const audioUrl = text.match(/https?:\/\/[^\s]+/i)?.[0]?.replace(/[),.;]+$/, '')
   const target = audioTarget(m, own, quoted)
   if (active && target) return consumeSession(m, extra, active, target, this)
   const visual = ['image', 'webp', 'video'].includes(own.kind) ? { node: m, info: own }
     : ['image', 'webp', 'video'].includes(quoted.kind) ? { node: m.quoted, info: quoted } : null
-  if (!visual) return send(active ? `⏳ Sesi masih aktif. Kirim audio/voice note/video atau reply audio dengan ${usedPrefix}${command}.\nBatalkan: ${usedPrefix}${command} batal` : helpText(usedPrefix, command))
+  if (!visual) {
+    if (audioUrl) return send(`Harap reply foto atau stiker dengan ${usedPrefix}${command} ${audioUrl}`)
+    return send(active ? `⏳ Sesi masih aktif. Kirim audio/voice note/video atau reply audio dengan ${usedPrefix}${command}.\nBatalkan: ${usedPrefix}${command} batal` : helpText(usedPrefix, command))
+  }
   if (visual.info.kind === 'video' && visual.info.seconds > MAX_DURATION) {
     await react('❌')
     return send('⚠️ Durasi video maksimal 25 detik untuk dijadikan Audio Sticker.')
+  }
+  if (audioUrl) {
+    clearSession(conn, key, active)
+    const session = { controller: new AbortController(), processing: true, timer: null,
+      packname: global.stickpack || global.packname || 'NAGATO MD',
+      author: global.stickauth || global.author || m.pushName || 'Sticker' }
+    sessions.set(key, session)
+    await react('⏳')
+    try {
+      const stickerSource = await downloadBuffer(visual.node, visual.info, conn, session.controller.signal)
+      session.stickerBuffer = await buildStickerWithExif(stickerSource, visual.info.kind, session.packname, session.author, { signal: session.controller.signal })
+      session.isAnimated = isWebpAnimated(session.stickerBuffer)
+      const { buffer: audioSource, ext } = await (extra.downloadAudioUrl || downloadAudioUrl)(audioUrl)
+      const audio = await buildAudioMessageFromBuffer(conn, audioSource, ext, 0, { signal: session.controller.signal })
+      session.controller.signal.throwIfAborted()
+      await sendCombinedAudioSticker(conn, m.chat, session.stickerBuffer, session.isAnimated, audio, { signal: session.controller.signal })
+      clearSession(conn, key, session)
+      await react('✅')
+    } catch (error) {
+      if (session.controller.signal.aborted) return
+      clearSession(conn, key, session)
+      console.error('[AUDIOSTICKER URL]', error)
+      await react('❌')
+      await send(`❌ Gagal membuat Audio Sticker: ${error.message}`)
+    }
+    return
   }
   clearSession(conn, key, active)
   const [pack, ...authors] = text.split('|')
