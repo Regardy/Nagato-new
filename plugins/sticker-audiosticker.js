@@ -9,7 +9,11 @@ import { buildStickerWithExif, buildAudioMessageFromBuffer, sendCombinedAudioSti
 
 export const SESSION_SECONDS = 60
 const logger = pino({ level: 'silent' })
-const sessionKey = m => `${m.chat}:${m.sender}`
+const normalizeJid = jid => {
+  if (!jid) return ''
+  return String(jid).replace(/:\d+@/g, '@').replace('@lid', '@s.whatsapp.net')
+}
+const sessionKey = m => `${normalizeJid(m.chat)}:${normalizeJid(m.sender)}`
 
 function unwrap(raw) {
   let value = raw || {}
@@ -25,10 +29,19 @@ function unwrap(raw) {
 
 export function detectMediaInfo(node) {
   if (!node) return { kind: null }
-  const container = unwrap(node.message || node.messages || node.fakeObj?.message || node.mediaMessage)
-  const type = Object.keys(container).find(key => /^(image|video|ptv|sticker|audio|document)Message$/.test(key)) || node.mtype || node.mediaType || ''
-  const mediaObj = container[type] || node.msg || node
-  const mime = String(mediaObj?.mimetype || node.mimetype || '').toLowerCase()
+  // smsg quoted objects may expose media directly or under msg, without a container.
+  let type = ''
+  let mediaObj = node.msg || node
+  for (const raw of [node.message, node.messages, node.fakeObj?.message, node.mediaMessage]) {
+    const container = unwrap(raw)
+    const key = Object.keys(container).find(key => /^(image|video|ptv|sticker|audio|document)Message$/.test(key))
+    if (!key || !container[key]) continue
+    type = key
+    mediaObj = container[key]
+    break
+  }
+  type ||= node.mtype || node.mediaType || ''
+  const mime = String(mediaObj?.mimetype || (node.msg || node).mimetype || node.mimetype || node.mediaType || '').toLowerCase()
   const seconds = Number(mediaObj?.seconds || node.seconds || 0)
   let kind = null
   if (/^video\//.test(mime) || /^(video|ptv)Message$/.test(type)) kind = 'video'
@@ -216,7 +229,7 @@ async function consumeSession(m, extra, session, target, self) {
     const buffer = await downloadBuffer(target.node, target.info, conn, signal)
     const audio = await buildAudioMessageFromBuffer(conn, buffer, audioExt(target.info), target.info.seconds, { signal })
     signal.throwIfAborted()
-    await sendCombinedAudioSticker(conn, m.chat, session.stickerBuffer, session.isAnimated, audio, { signal })
+    await sendCombinedAudioSticker(conn, m.chat, session.stickerBuffer, session.isAnimated, audio, { signal, quoted: m })
     clearSession(conn, sessionKey(m), session)
     await react('✅')
   } catch (error) {
@@ -242,7 +255,7 @@ function helpText(prefix, command) {
 async function handler(m, extra = {}) {
   const { conn, send, react } = context(m, extra, this)
   const { usedPrefix = '.', command = 'audiosticker' } = extra
-  const sessions = conn.audioStickerSessions ||= new Map()
+  const sessions = conn.audioStickerSessions || (conn.audioStickerSessions = new Map())
   const key = sessionKey(m)
   let active = sessions.get(key)
   const text = String(extra.text || '').trim()
@@ -262,6 +275,11 @@ async function handler(m, extra = {}) {
   const visual = ['image', 'webp', 'video'].includes(own.kind) ? { node: m, info: own }
     : ['image', 'webp', 'video'].includes(quoted.kind) ? { node: m.quoted, info: quoted } : null
   if (!visual) {
+    if (!own.kind && !quoted.kind) console.debug('[AUDIOSTICKER] media tidak terdeteksi', {
+      command, ownType: m.mtype || m.mediaType || null,
+      quotedType: m.quoted?.mtype || m.quoted?.mediaType || null,
+      ownMime: own.mime || null, quotedMime: quoted.mime || null
+    })
     if (audioUrl) return send(`Harap reply foto atau stiker dengan ${usedPrefix}${command} ${audioUrl}`)
     return send(active ? `⏳ Sesi masih aktif. Kirim audio/voice note/video atau reply audio dengan ${usedPrefix}${command}.\nBatalkan: ${usedPrefix}${command} batal` : helpText(usedPrefix, command))
   }
@@ -283,7 +301,7 @@ async function handler(m, extra = {}) {
       const { buffer: audioSource, ext } = await (extra.downloadAudioUrl || downloadAudioUrl)(audioUrl)
       const audio = await buildAudioMessageFromBuffer(conn, audioSource, ext, 0, { signal: session.controller.signal })
       session.controller.signal.throwIfAborted()
-      await sendCombinedAudioSticker(conn, m.chat, session.stickerBuffer, session.isAnimated, audio, { signal: session.controller.signal })
+      await sendCombinedAudioSticker(conn, m.chat, session.stickerBuffer, session.isAnimated, audio, { signal: session.controller.signal, quoted: m })
       clearSession(conn, key, session)
       await react('✅')
     } catch (error) {
@@ -313,7 +331,7 @@ async function handler(m, extra = {}) {
       const sound = await downloadBuffer(pairedAudio.node, pairedAudio.info, conn, session.controller.signal)
       const audio = await buildAudioMessageFromBuffer(conn, sound, audioExt(pairedAudio.info), pairedAudio.info.seconds, { signal: session.controller.signal })
       session.controller.signal.throwIfAborted()
-      await sendCombinedAudioSticker(conn, m.chat, session.stickerBuffer, session.isAnimated, audio, { signal: session.controller.signal })
+      await sendCombinedAudioSticker(conn, m.chat, session.stickerBuffer, session.isAnimated, audio, { signal: session.controller.signal, quoted: m })
       clearSession(conn, key, session)
       await react('✅')
       return
@@ -324,7 +342,7 @@ async function handler(m, extra = {}) {
       catch (error) { if (error.code !== 'NO_AUDIO_TRACK') throw error }
       if (audio) {
         session.controller.signal.throwIfAborted()
-        await sendCombinedAudioSticker(conn, m.chat, session.stickerBuffer, session.isAnimated, audio, { signal: session.controller.signal })
+        await sendCombinedAudioSticker(conn, m.chat, session.stickerBuffer, session.isAnimated, audio, { signal: session.controller.signal, quoted: m })
         clearSession(conn, key, session)
         await react('✅')
         return
@@ -369,7 +387,7 @@ handler.before = async function (m, extra = {}) {
   return true
 }
 
-handler.command = /^(audiosticker|stikeraudio|stickeraudio|figurinhasom|saudio)$/i
+handler.command = /^(audiosticker|stikeraudio|stickeraudio|figurinhasom|saudio|sa)$/i
 handler.tags = ['sticker']
 handler.help = ['audiosticker [pack|author]']
 handler.desc = 'Stiker gambar/GIF bersuara, maksimal 25 detik, dengan sesi audio 60 detik'

@@ -201,7 +201,12 @@ export async function handler(chatUpdate) {
 		// 🚫 ADMIN ONLY
 		// ==================
 		let chat = global.db.data.chats[m.chat]
-		const isCmd = prefix.test(m.text || '')
+		const prefix = this.prefix || global.prefix
+		const prefixes = Array.isArray(prefix) ? prefix : [prefix]
+		const isCmd = Boolean(m.isCommand) || prefixes.some(value => {
+		  if (value instanceof RegExp) return new RegExp(value.source, value.flags).test(m.text || '')
+		  return typeof value === 'string' && Boolean(value) && (m.text || '').startsWith(value)
+		})
 
 		if (m.isGroup && chat.adminOnly && !isAdmin && !isOwner && isCmd) {
 		  return m.reply('🚫 Fitur hanya untuk admin grup!')
