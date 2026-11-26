@@ -40,7 +40,7 @@ export function detectMediaInfo(node) {
     mediaObj = container[key]
     break
   }
-  type ||= node.mtype || node.mediaType || ''
+  type = type || node.mtype || node.mediaType || ''
   const mime = String(mediaObj?.mimetype || (node.msg || node).mimetype || node.mimetype || node.mediaType || '').toLowerCase()
   const seconds = Number(mediaObj?.seconds || node.seconds || 0)
   let kind = null
@@ -278,7 +278,12 @@ async function handler(m, extra = {}) {
     if (!own.kind && !quoted.kind) console.debug('[AUDIOSTICKER] media tidak terdeteksi', {
       command, ownType: m.mtype || m.mediaType || null,
       quotedType: m.quoted?.mtype || m.quoted?.mediaType || null,
-      ownMime: own.mime || null, quotedMime: quoted.mime || null
+      ownMime: own.mime || null, quotedMime: quoted.mime || null,
+      messageKeys: Object.keys(m.message || {}),
+      msgKeys: m.msg && typeof m.msg === 'object' ? Object.keys(m.msg) : [],
+      contextKeys: Object.keys(m.msg?.contextInfo || {}),
+      rawQuotedKeys: Object.keys(m.msg?.contextInfo?.quotedMessage || {}),
+      rootContextKeys: Object.keys(m.message?.messageContextInfo || {})
     })
     if (audioUrl) return send(`Harap reply foto atau stiker dengan ${usedPrefix}${command} ${audioUrl}`)
     return send(active ? `⏳ Sesi masih aktif. Kirim audio/voice note/video atau reply audio dengan ${usedPrefix}${command}.\nBatalkan: ${usedPrefix}${command} batal` : helpText(usedPrefix, command))

@@ -4,10 +4,18 @@ import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
 import { test } from 'node:test'
 import sharp from 'sharp'
+import syntaxerror from 'syntax-error'
 import audioSticker, { detectMediaInfo } from './plugins/sticker-audiosticker.js'
 
 const source = readFileSync(new URL('./handler.js', import.meta.url), 'utf8')
 const gate = source.slice(source.indexOf('let chat = global.db.data.chats[m.chat]'), source.indexOf('const ___dirname ='))
+
+test('plugin passes the actual hot-reload syntax-error parser', () => {
+  const filename = 'sticker-audiosticker.js'
+  const code = readFileSync(new URL('./plugins/sticker-audiosticker.js', import.meta.url))
+  const error = syntaxerror(code, filename, { sourceType: 'module', allowAwaitOutsideFunction: true })
+  assert.equal(error, undefined, error?.annotated)
+})
 
 test('admin-only gate permits dispatch and supports configured prefixes without ReferenceError', () => {
   for (const prefix of [/^\./, '.', ['!', /^\./], undefined, 42]) {
@@ -65,7 +73,7 @@ test('command without detectable media emits a concise diagnostic', async () => 
   const debug = console.debug
   console.debug = (...args) => logs.push(args)
   try {
-    await audioSticker({ chat: 'offline@g.us', sender: 'offline@s.whatsapp.net', text: '.sa', quoted: { mtype: 'conversation' } }, {
+    await audioSticker({ chat: 'offline@g.us', sender: 'offline@s.whatsapp.net', text: '.sa', mtype: 'extendedTextMessage', mediaType: 'extendedTextMessage', quoted: { mtype: 'conversation' } }, {
       conn: { reply: async () => {} }, command: 'sa'
     })
   } finally { console.debug = debug }
