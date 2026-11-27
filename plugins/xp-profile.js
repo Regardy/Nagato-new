@@ -1,5 +1,6 @@
 import PhoneNumber from 'awesome-phonenumber'
 import { xpRange } from '../lib/levelling.js'
+import { peekUser } from '../lib/user-service.js'
 
 let handler = async (m, { conn }) => {
   let who = m.mentionedJid && m.mentionedJid[0]
@@ -8,8 +9,18 @@ let handler = async (m, { conn }) => {
     ? conn.user.jid
     : m.sender
 
-  let user = global.db.data.users[who]
-  if (!user) return m.reply('User tidak ada di database')
+  // Resolve only the database key; keep who/m.sender for transport and display.
+  let userJid = who === m.sender ? m.userJid : conn.decodeJid(who)
+  if (who !== m.sender && userJid?.endsWith('@lid')) {
+    const resolved = await conn.findUserId(userJid).catch(() => null)
+    const phoneNumber = conn.decodeJid(resolved?.phoneNumber)
+    if (/^\d+@s\.whatsapp\.net$/.test(phoneNumber || '')) userJid = phoneNumber
+  }
+  const snapshot = /^\d+@(s\.whatsapp\.net|lid)$/.test(userJid || '')
+    ? await peekUser(userJid, { withEntitlement: true })
+    : null
+  if (!snapshot) return m.reply('User tidak ada di database')
+  const { user, entitlement } = snapshot
 
   let pp = './src/avatar_contact.png'
   try {
@@ -25,13 +36,14 @@ let handler = async (m, { conn }) => {
   let { min, xp, max } = xpRange(level, global.multiplier || 1)
 
   let username = conn.getName(who)
-  let premium = user.premiumTime > 0 ? 'Yes' : 'No'
+  let premium = entitlement ? 'Yes' : 'No'
+  const phoneNumber = userJid.endsWith('@s.whatsapp.net') ? userJid.split('@')[0] : null
 
   let str = `
 *PROFILE*
 • *Name:* ${username} ${user.registered ? '(' + user.name + ')' : ''} (@${who.split('@')[0]})
-• *Number:* ${PhoneNumber('+' + who.replace('@s.whatsapp.net', '')).getNumber('international')}
-• *Link:* https://wa.me/${who.split('@')[0]}
+• *Number:* ${phoneNumber ? PhoneNumber('+' + phoneNumber).getNumber('international') : '-'}
+• *Link:* ${phoneNumber ? `https://wa.me/${phoneNumber}` : '-'}
 • *Age:* ${user.registered ? user.age : '-'}
 • *Exp:* ${exp} (${exp - min} / ${xp})
 • *Role:* ${role}

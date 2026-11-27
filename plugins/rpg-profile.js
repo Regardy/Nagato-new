@@ -1,6 +1,7 @@
 import PhoneNumber from 'awesome-phonenumber'
 import moment from 'moment-timezone'
 import { xpRange } from '../lib/levelling.js'
+import { peekUser } from '../lib/user-service.js'
 
 let handler = async (m, { conn }) => {
 
@@ -8,21 +9,26 @@ let handler = async (m, { conn }) => {
     ? (m.mentionedJid?.[0] || m.quoted?.sender || m.sender)
     : m.sender
 
-  let user = global.db.data.users[who]
-  if (!user) return m.reply('User tidak ada di database.')
+  // Resolve only the database key; keep who/m.sender for transport and display.
+  let userJid = who === m.sender ? m.userJid : conn.decodeJid(who)
+  if (who !== m.sender && userJid?.endsWith('@lid')) {
+    const resolved = await conn.findUserId(userJid).catch(() => null)
+    const phoneNumber = conn.decodeJid(resolved?.phoneNumber)
+    if (/^\d+@s\.whatsapp\.net$/.test(phoneNumber || '')) userJid = phoneNumber
+  }
+  const snapshot = /^\d+@(s\.whatsapp\.net|lid)$/.test(userJid || '')
+    ? await peekUser(userJid, { withEntitlement: true })
+    : null
+  if (!snapshot) return m.reply('User tidak ada di database.')
+  const { user, entitlement } = snapshot
 
   let pp = './src/avatar_contact.png'
   try {
     pp = await conn.profilePictureUrl(who, 'image')
   } catch {}
 
-  const botNumber = conn.decodeJid(conn.user.id)
-  const ownerList = global.owner.map(([number]) =>
-    number.replace(/[^0-9]/g, '') + '@s.whatsapp.net'
-  )
-
-  const isOwner = m.fromMe || ownerList.includes(who) || who === botNumber
-  const isPrems = isOwner || (user.premiumTime && user.premiumTime > Date.now())
+  const isOwner = entitlement === 'owner'
+  const isPrems = Boolean(entitlement)
   // =====================================
 
   let {
@@ -39,7 +45,9 @@ let handler = async (m, { conn }) => {
   let { min, xp } = xpRange(level, global.multiplier || 1)
 
   let username = registered ? name : await conn.getName(who)
-  let number = PhoneNumber('+' + who.split('@')[0]).getNumber('international')
+  let number = userJid.endsWith('@s.whatsapp.net')
+    ? PhoneNumber('+' + userJid.split('@')[0]).getNumber('international')
+    : '-'
 
   let bio = 'Tidak ada bio'
   try {

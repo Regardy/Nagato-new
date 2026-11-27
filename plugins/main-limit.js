@@ -1,3 +1,5 @@
+import { peekUser } from '../lib/user-service.js'
+
 let handler = async (m, { conn }) => {
   let who
 
@@ -7,17 +9,21 @@ let handler = async (m, { conn }) => {
     who = m.sender
   }
 
-  const user = global.db.data.users[who]
-  if (!user) return m.reply('Pengguna tidak ditemukan di database.')
+  // Resolve only the database key; keep who/m.sender for transport and display.
+  let userJid = who === m.sender ? m.userJid : conn.decodeJid(who)
+  if (who !== m.sender && userJid?.endsWith('@lid')) {
+    const resolved = await conn.findUserId(userJid).catch(() => null)
+    const phoneNumber = conn.decodeJid(resolved?.phoneNumber)
+    if (/^\d+@s\.whatsapp\.net$/.test(phoneNumber || '')) userJid = phoneNumber
+  }
+  const snapshot = /^\d+@(s\.whatsapp\.net|lid)$/.test(userJid || '')
+    ? await peekUser(userJid, { withEntitlement: true })
+    : null
+  if (!snapshot) return m.reply('Pengguna tidak ditemukan di database.')
+  const { user, entitlement } = snapshot
 
-  const botNumber = conn.decodeJid(conn.user.id)
-
-  const ownerList = (global.owner || []).map(v =>
-    (Array.isArray(v) ? v[0] : v).replace(/[^0-9]/g, '') + '@s.whatsapp.net'
-  )
-
-  const isOwner = m.fromMe || ownerList.includes(who) || who === botNumber
-  const isPrems = isOwner || (user.premiumTime && new Date() - user.premiumTime < 0)
+  const isOwner = entitlement === 'owner'
+  const isPrems = Boolean(entitlement)
 
   const name = user.registered ? user.name : await conn.getName(who)
 
