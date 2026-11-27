@@ -1,7 +1,7 @@
-// Self-check TicTacToe (adaptasi OURIN DELUXE). Jalankan: node test-tictactoe.mjs
+// Self-check TicTacToe (adaptasi OURIN DELUXE). Jalankan: node "test file/test-tictactoe.mjs"
 import assert from 'assert'
-import TicTacToe from './lib/tictactoe.js'
-import { renderBoard } from './plugins/game-tictactoe.js'
+import TicTacToe from '../lib/tictactoe.js'
+import { renderBoard } from '../plugins/game-tictactoe.js'
 
 // ---------- 1. logika bitboard ----------
 let g = new TicTacToe('A@s.whatsapp.net', 'B@s.whatsapp.net')
@@ -65,7 +65,7 @@ const conn = {
   }
 }
 
-const { before } = await import('./plugins/game-tictactoe-ans.js')
+const { before } = await import('../plugins/game-tictactoe-ans.js')
 
 // room siap main
 conn.tictactoe['ttt_1'] = {

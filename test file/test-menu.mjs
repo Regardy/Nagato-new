@@ -1,5 +1,5 @@
 // Self-check: plugin menu.js menghasilkan interactiveMessage sesuai format ourin-baileys.
-// Jalankan: node test-menu.mjs
+// Jalankan: node "test file/test-menu.mjs"
 import assert from 'assert'
 import { proto } from 'baileys'
 
@@ -24,7 +24,7 @@ global.plugins = {
   'c.js': { help: ['menu'], tags: ['main'], command: /^menu$/ },
 }
 
-const { default: handler } = await import('./plugins/menu.js')
+const { default: handler } = await import('../plugins/menu.js')
 
 const sent = []
 const conn = {

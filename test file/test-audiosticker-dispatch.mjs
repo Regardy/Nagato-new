@@ -1,18 +1,18 @@
-// Offline regressions: node --test test-audiosticker-dispatch.mjs
+// Offline regressions: node --test "test file/test-audiosticker-dispatch.mjs"
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
 import { test } from 'node:test'
 import sharp from 'sharp'
 import syntaxerror from 'syntax-error'
-import audioSticker, { detectMediaInfo } from './plugins/sticker-audiosticker.js'
+import audioSticker, { detectMediaInfo } from '../plugins/sticker-audiosticker.js'
 
-const source = readFileSync(new URL('./handler.js', import.meta.url), 'utf8')
+const source = readFileSync(new URL('../handler.js', import.meta.url), 'utf8')
 const gate = source.slice(source.indexOf('let chat = global.db.data.chats[m.chat]'), source.indexOf('const ___dirname ='))
 
 test('plugin passes the actual hot-reload syntax-error parser', () => {
   const filename = 'sticker-audiosticker.js'
-  const code = readFileSync(new URL('./plugins/sticker-audiosticker.js', import.meta.url))
+  const code = readFileSync(new URL('../plugins/sticker-audiosticker.js', import.meta.url))
   const error = syntaxerror(code, filename, { sourceType: 'module', allowAwaitOutsideFunction: true })
   assert.equal(error, undefined, error?.annotated)
 })

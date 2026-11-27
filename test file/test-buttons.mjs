@@ -1,9 +1,9 @@
 // Self-check: konversi tombol format lama -> ourin-baileys (InteractiveMessage).
 // Format resmi ourin: { interactiveMessage: { title, footer, buttons:[{name,buttonParamsJson}], header, image } }
-// Jalankan: node test-buttons.mjs
+// Jalankan: node "test file/test-buttons.mjs"
 import assert from 'assert'
 import { proto } from 'baileys'
-import { makeWASocket } from './lib/simple.js'
+import { makeWASocket } from '../lib/simple.js'
 import pino from 'pino'
 import { initAuthCreds } from 'baileys'
 

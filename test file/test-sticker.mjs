@@ -2,14 +2,14 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import sharp from 'sharp'
 import webp from 'node-webpmux'
-import handler from './plugins/sticker-sticker.js'
+import handler from '../plugins/sticker-sticker.js'
 import { promises as fs } from 'node:fs'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import path from 'node:path'
 import os from 'node:os'
-import { buildStickerWithExif, isWebpAnimated } from './lib/audio-sticker.js'
-import { addExif, sticker, sticker4, sticker6 } from './lib/sticker.js'
+import { buildStickerWithExif, isWebpAnimated } from '../lib/audio-sticker.js'
+import { addExif, sticker, sticker4, sticker6 } from '../lib/sticker.js'
 
 const png = await sharp({ create: { width: 64, height: 64, channels: 4, background: '#229977' } }).png().toBuffer()
 

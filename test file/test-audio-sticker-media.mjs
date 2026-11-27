@@ -16,8 +16,8 @@ const ordinary = [
   { deviceSentMessage: { destinationJid: '123@s.whatsapp.net', message: { conversation: 'nested' } } }
 ]
 const ordinaryBytes = ordinary.map(message => Buffer.from(proto.Message.encode(message).finish()))
-assert.ok(existsSync(new URL('./lib/audio-sticker.js', import.meta.url)), 'Lapisan media audio sticker belum tersedia')
-const media = await import('./lib/audio-sticker.js')
+assert.ok(existsSync(new URL('../lib/audio-sticker.js', import.meta.url)), 'Lapisan media audio sticker belum tersedia')
+const media = await import('../lib/audio-sticker.js')
 let checks = 0
 const check = async (name, run) => {
   await run()

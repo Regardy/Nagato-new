@@ -1,8 +1,8 @@
 // Self-check: shim findUserId di lib/simple.js (ourin-baileys hapus method ini).
-// Jalankan: node test-finduserid.mjs
+// Jalankan: node "test file/test-finduserid.mjs"
 import assert from 'assert'
 import * as Baileys from 'baileys'
-import { makeWASocket } from './lib/simple.js'
+import { makeWASocket } from '../lib/simple.js'
 
 // 1. ourin-baileys memang tak punya findUserId -> shim wajib ada
 const B = Baileys.default?.default ? Baileys.default.default : (Baileys.default || Baileys)

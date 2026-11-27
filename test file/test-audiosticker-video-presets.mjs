@@ -7,7 +7,7 @@ import os from 'node:os'
 import path from 'node:path'
 import sharp from 'sharp'
 import { proto } from 'baileys'
-import { buildStickerWithExif, sendCombinedAudioSticker, MAX_STICKER_BYTES } from './lib/audio-sticker.js'
+import { buildStickerWithExif, sendCombinedAudioSticker, MAX_STICKER_BYTES } from '../lib/audio-sticker.js'
 const exec = promisify(execFile)
 
 for (const sourceFps of [10, 30, 60]) test(`video ${sourceFps} FPS caps at 30 without upsampling and relays actual dimensions`, async () => {

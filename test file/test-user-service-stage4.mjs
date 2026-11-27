@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createUserService } from './lib/user-service.js'
+import { createUserService } from '../lib/user-service.js'
 
 const jid = '1001@s.whatsapp.net'
 const tick = () => new Promise(resolve => setImmediate(resolve))

@@ -1,5 +1,5 @@
 // Self-check alur plugin audio sticker tanpa koneksi WhatsApp.
-// Jalankan: node test-audiosticker.mjs
+// Jalankan: node "test file/test-audiosticker.mjs"
 import assert from 'node:assert/strict'
 import { existsSync, promises as fs, unwatchFile, mkdirSync } from 'node:fs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -60,8 +60,8 @@ const photo = (chat, sender, extra = {}) => message(chat, sender, {
   mtype: 'imageMessage', msg: { mimetype: 'image/png' }, download: async () => imageInput, ...extra
 })
 
-assert.ok(existsSync(new URL('./plugins/sticker-audiosticker.js', import.meta.url)), 'Plugin audio sticker belum dipasang')
-const { default: handler, detectMediaInfo, downloadAudioUrl } = await import('./plugins/sticker-audiosticker.js')
+assert.ok(existsSync(new URL('../plugins/sticker-audiosticker.js', import.meta.url)), 'Plugin audio sticker belum dipasang')
+const { default: handler, detectMediaInfo, downloadAudioUrl } = await import('../plugins/sticker-audiosticker.js')
 let checks = 0
 const check = async (name, run) => {
   await run()
@@ -252,7 +252,7 @@ await check('filter chat pribadi hanya dibuka untuk media pada sesi milik pengir
   const previousFilename = global.__filename
   global.__filename = value => fileURLToPath(value)
   try {
-    const dispatch = await import('./handler.js')
+    const dispatch = await import('../handler.js')
     assert.equal(typeof dispatch.allowPrivateChatMessage, 'function', 'Filter private chat belum mengenali sesi audio sticker')
     const conn = createConn()
     const { audio } = await fixtures()
@@ -276,7 +276,7 @@ await check('filter chat pribadi hanya dibuka untuk media pada sesi milik pengir
       assert.equal(dispatch.allowPrivateChatMessage(input, conn, {}), false)
     } finally { delete handler.disabled; global.plugins = previous }
   } finally {
-    unwatchFile(fileURLToPath(new URL('./handler.js', import.meta.url)))
+    unwatchFile(fileURLToPath(new URL('../handler.js', import.meta.url)))
     if (previousFilename === undefined) delete global.__filename
     else global.__filename = previousFilename
   }
@@ -354,7 +354,7 @@ await check('sesi tetap ada saat plugin di-hot-reload', async () => {
   const conn = createConn()
   const { audio } = await fixtures()
   await handler(photo(), { conn, text: '' })
-  const reloaded = (await import('./plugins/sticker-audiosticker.js?self-check-reload')).default
+  const reloaded = (await import('../plugins/sticker-audiosticker.js?self-check-reload')).default
   assert.equal(await reloaded.before(message(undefined, undefined, { mtype: 'audioMessage', mimetype: 'audio/wav', download: async () => audio }), { conn }), true)
   assert.equal(conn.relays.length, 1)
   assert.equal(conn.audioStickerSessions.size, 0)
@@ -362,7 +362,7 @@ await check('sesi tetap ada saat plugin di-hot-reload', async () => {
 
 await check('inisialisasi entrypoint mempertahankan TMPDIR dan membuat default lokal', async () => {
   const { runInNewContext } = await import('node:vm')
-  const source = await fs.readFile(new URL('./index.js', import.meta.url), 'utf8')
+  const source = await fs.readFile(new URL('../index.js', import.meta.url), 'utf8')
   const end = source.indexOf("import os from 'os'")
   assert.ok(end >= 0)
   // Execute the real initialization block, not index.js's live cluster/socket.
@@ -385,13 +385,13 @@ await check('inisialisasi entrypoint mempertahankan TMPDIR dan membuat default l
 })
 
 await check('loader asli main.js memuat plugin baru bersama plugin lama', async () => {
-  const source = await fs.readFile(new URL('./main.js', import.meta.url), 'utf8')
+  const source = await fs.readFile(new URL('../main.js', import.meta.url), 'utf8')
   const body = source.match(/async function filesInit\(\) \{[\s\S]*?\n\}/)?.[0]
   const filter = source.match(/const pluginFilter = .*;/)?.[0]
   const configuredFolder = source.match(/const pluginFolder = global\.__dirname\(join\(__dirname, ['"](.+?)['"]\)\);/)?.[1]
   assert.ok(body && filter, 'Kontrak loader harus terbaca dari main.js')
   assert.ok(configuredFolder, 'Path plugin utama harus terbaca dari main.js')
-  const projectRoot = path.dirname(fileURLToPath(new URL('./main.js', import.meta.url)))
+  const projectRoot = path.dirname(fileURLToPath(new URL('../main.js', import.meta.url)))
   const actualPluginFolder = path.resolve(projectRoot, configuredFolder)
   assert.ok(existsSync(actualPluginFolder), `Folder plugin utama tidak ditemukan: ${actualPluginFolder}`)
   assert.ok(existsSync(path.join(actualPluginFolder, 'sticker-audiosticker.js')), 'Plugin audio sticker harus berada di folder yang benar-benar dipindai loader')
@@ -407,12 +407,12 @@ await check('loader asli main.js memuat plugin baru bersama plugin lama', async 
     const loader = path.join(dir, 'loader.mjs')
     await fs.writeFile(loader, code)
     const { filesInit } = await import(pathToFileURL(loader).href)
-    await fs.symlink(fileURLToPath(new URL('./plugins/sticker-wm.js', import.meta.url)), path.join(dir, 'baseline.js'))
+    await fs.symlink(fileURLToPath(new URL('../plugins/sticker-wm.js', import.meta.url)), path.join(dir, 'baseline.js'))
     global.plugins = {}
     await filesInit()
     assert.deepEqual(errors, [], 'Plugin baseline harus dimuat tanpa error')
     assert.equal(Object.keys(global.plugins).length, 1)
-    await fs.symlink(fileURLToPath(new URL('./plugins/sticker-audiosticker.js', import.meta.url)), path.join(dir, 'sticker-audiosticker.js'))
+    await fs.symlink(fileURLToPath(new URL('../plugins/sticker-audiosticker.js', import.meta.url)), path.join(dir, 'sticker-audiosticker.js'))
     global.plugins = {}
     await filesInit()
     assert.equal(Object.keys(global.plugins).length, 2)

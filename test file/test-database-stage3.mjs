@@ -1,4 +1,4 @@
-// Offline only: node --experimental-vm-modules --test test-database-stage3.mjs
+// Offline only: node --experimental-vm-modules --test "test file/test-database-stage3.mjs"
 // Executes actual handler/helper sources in a VM; no socket, session or disk DB.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -9,7 +9,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { createContext, SourceTextModule, SyntheticModule, runInNewContext } from 'node:vm'
 import { test } from 'node:test'
 
-const root = path.dirname(fileURLToPath(import.meta.url))
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const jid = '1001@s.whatsapp.net'
 const botJid = '9000@s.whatsapp.net'
 const chat = '1001-1@g.us'

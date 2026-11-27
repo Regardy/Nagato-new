@@ -28,14 +28,14 @@ Plugin cukup mendeklarasikan `handler.limit`; jangan mengurangi biaya command ya
 ## Verifikasi offline
 
 ```sh
-node --experimental-vm-modules --test --test-timeout=10000 test-database-stage3.mjs
+node --experimental-vm-modules --test --test-timeout=10000 "test file/test-database-stage3.mjs"
 node --check handler.js
 node --check main.js
 node --check lib/database.js
 node --check lib/user-service.js
-node --check test-database-stage3.mjs
-node test-buttons-compat.mjs
-node --test test-audiosticker-dispatch.mjs
+node --check "test file/test-database-stage3.mjs"
+node "test file/test-buttons-compat.mjs"
+node --test "test file/test-audiosticker-dispatch.mjs"
 ```
 
 Suite Tahap 3 menjalankan sumber handler/helper aktual dalam VM dengan serializer, builder pesan, transport, logger dan timer terisolasi. `_antierror.js` aktual dievaluasi dalam VM dengan database fixture; file plugin tidak disunting. Tidak mengevaluasi entrypoint produksi atau membuka socket WhatsApp. Peringatan ExperimentalWarning berasal dari VM modules pada runner pengujian, bukan syntax error aplikasi.

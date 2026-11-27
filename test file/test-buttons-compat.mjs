@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { installButtonCompatibility, buttonReplyId, normalizeButtons } from './lib/button-compat.js'
+import { installButtonCompatibility, buttonReplyId, normalizeButtons } from '../lib/button-compat.js'
 
 const basic = normalizeButtons([
   { quickReplyButton: { displayText: 'Menu', id: '.menu' } },
