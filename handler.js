@@ -1,5 +1,7 @@
 import { smsg } from './lib/simple.js';
 import { buttonReplyId } from './lib/button-compat.js';
+import { getUser, getEntitlement, authorizeAndUseLimit, refundLimit, withDatabaseActivity } from './lib/user-service.js';
+import { initializeChatAndSettings } from './lib/database.js';
 import { generateWAMessageFromContent, proto } from 'baileys'
 import { format } from 'util';
 import { fileURLToPath } from 'url';
@@ -12,14 +14,13 @@ const cleanJid = jid => {
   if (!jid) return ''
   if (typeof jid !== 'string') jid = String(jid)
 
-  return jid
-    .replace(/:\d+@/g, '@')
-    .replace('@lid', '@s.whatsapp.net')
+  // Device normalization is safe; PN and LID are different namespaces.
+  return jid.replace(/:\d+@/g, '@')
 }
 
 const sameUser = (a, b) => {
-  a = cleanJid(a).split('@')[0]
-  b = cleanJid(b).split('@')[0]
+  a = cleanJid(a)
+  b = cleanJid(b)
   return a && b && a === b
 }
 
@@ -49,14 +50,39 @@ export function allowPrivateChatMessage(m, conn, userData = {}) {
 }
 
 export async function handler(chatUpdate) {
+	if (!chatUpdate?.messages?.length) return;
+	return withDatabaseActivity(() => handleMessage.call(this, chatUpdate));
+}
+
+async function handleMessage(chatUpdate) {
 	if (!chatUpdate) return;
 	this.pushMessage(chatUpdate.messages).catch(console.error);
 	let m = chatUpdate.messages[chatUpdate.messages.length - 1];
 	if (!m) return;
 	if (global.db.data == null) await global.loadDatabase();
+	let JID_USER;
+	let userInitialized = false;
 	try {
+		const rawText = m.message?.extendedTextMessage?.text || m.message?.conversation || ''
+		const traceAudioSticker = /^[.!#/$](sa|audiosticker)(?:\s|$)/i.test(rawText) && !m.key?.fromMe
+		const quoteShape = message => {
+		  const content = message?.extendedTextMessage || {}
+		  const context = content.contextInfo || {}
+		  return {
+		    messageKeys: Object.keys(message || {}),
+		    contextKeys: Object.keys(context),
+		    quotedKeys: Object.keys(context.quotedMessage || {}),
+		    hasReplyId: Boolean(context.stanzaId)
+		  }
+		}
+		const rawQuoteShape = traceAudioSticker ? quoteShape(m.message) : null
 		m = smsg(this, m) || m;
+		if (traceAudioSticker) console.debug('[AUDIOSTICKER RECEIVE]', {
+		  fromMe: Boolean(m.key?.fromMe), before: rawQuoteShape, after: quoteShape(m.message)
+		})
 		if (!m) return;
+		m.exp = 0;
+		m.limit = false;
 
 		// ==================
 		// ❌ ANTI BUG
@@ -80,13 +106,17 @@ export async function handler(chatUpdate) {
 		// ==================
 		// 📊 RE-MAPPING SENDER (ANTIDOTE FOR LID & NaN BUG)
 		// ==================
-		let JID_USER = m.sender
-		if (m.sender && (m.sender.endsWith('@lid') || m.sender.startsWith('1735'))) {
-			const resolved = await this.findUserId(m.sender).catch(() => null)
-			if (resolved && resolved.phoneNumber) {
-				JID_USER = resolved.phoneNumber.split('@')[0] + '@s.whatsapp.net'
-			}
+		const sourceJid = this.decodeJid(m.sender)
+		JID_USER = sourceJid
+		if (!/^\d+@(s\.whatsapp\.net|lid)$/.test(JID_USER || '')) return
+		if (JID_USER.endsWith('@lid')) {
+			const resolved = await this.findUserId(JID_USER).catch(() => null)
+			const phoneNumber = this.decodeJid(resolved?.phoneNumber)
+			if (/^\d+@s\.whatsapp\.net$/.test(phoneNumber || '')) JID_USER = phoneNumber
 		}
+		// Keep transport/display identity stable for existing plugins. The
+		// canonical database identity is explicit and shared with settlement.
+		m.userJid = JID_USER;
         
 		// ==================
 		// 👑 OWNER SYSTEM
@@ -101,15 +131,9 @@ export async function handler(chatUpdate) {
 		// ==================
 		// 📊 DATABASE INIT
 		// ==================
-		global.db.data.users[JID_USER] ||= { premiumTime: 0, limit: 10, lastWarn: 0, level: 0, exp: 0, role: 'Newbie' }
+		let userData = await getUser(JID_USER)
+		userInitialized = true;
 		global.db.data.chats[m.chat] ||= {}
-
-		let userData = global.db.data.users[JID_USER]
-
-		if (isNaN(userData.limit)) userData.limit = 10;
-		if (isNaN(userData.exp)) userData.exp = 0;
-		if (isNaN(userData.level)) userData.level = 0;
-		if (!userData.role) userData.role = 'Newbie';
 
 		// ==================
 		// 🧠 BASIC INFO
@@ -119,7 +143,7 @@ export async function handler(chatUpdate) {
 		// ==================
 		// 💎 PREMIUM
 		// ==================
-		const isPrems = isROwner || userData.premiumTime > 0
+		let isPrems = isROwner || Boolean(await getEntitlement(JID_USER))
 
 		// ==================
 		// 🚫 SKIP STATUS / STORY
@@ -141,35 +165,14 @@ export async function handler(chatUpdate) {
 		// ==================
 		// ⚙️ EXP LIMIT
 		// ==================
-		m.exp = 0;
-		m.limit = false;
-
 		if (m.sender.endsWith('@broadcast') || m.sender.endsWith('@newsletter')) return;
 		
 		// ==================
 		// 🗃️ DATABASE CONNECT
 		// ==================
-		const DatabaseConnection = (await import(`./lib/database.js?v=${Date.now()}`)).default;
-
 		this.conn = this;
 		m.conn = this;
-
-		if (!m.chat) m.chat = m.key?.remoteJid || '';
-		if (!m.sender) m.sender = JID_USER || '';
-
-		try {
-			await new DatabaseConnection(m, this);
-		} catch (err) {
-			if (err instanceof TypeError && err.message.includes('endsWith')) {
-				try {
-					await new DatabaseConnection(m);
-				} catch (innerErr) {
-					await new DatabaseConnection();
-				}
-			} else {
-				console.error('Database Inisialisasi Error:', err);
-			}
-		}
+		initializeChatAndSettings(m, this);
 
 		if (typeof m.text !== 'string') m.text = '';
 
@@ -178,7 +181,7 @@ export async function handler(chatUpdate) {
 		m.exp += Math.ceil(Math.random() * 10);
 
 		let usedPrefix;
-		let _user = global.db.data && global.db.data.users && global.db.data.users[JID_USER];
+		let _user = userData;
 
 		const groupMetadata = m.isGroup ? await this.groupMetadata(m.chat).catch(() => ({})) : {}
 		const participants = m.isGroup ? (groupMetadata.participants || []) : []
@@ -213,7 +216,12 @@ export async function handler(chatUpdate) {
 		}
 
 		const ___dirname = path.join(path.dirname(fileURLToPath(import.meta.url)), './plugins');
-		for (let name in global.plugins) {
+		// Recovery must not depend on plugin insertion/hot-reload ordering.
+		// Keep the normal all/before pipeline, executing this plugin only once.
+		const pluginNames = Object.keys(global.plugins);
+		const recoveryIndex = pluginNames.indexOf('_antierror.js');
+		if (recoveryIndex > 0) pluginNames.unshift(...pluginNames.splice(recoveryIndex, 1));
+		for (let name of pluginNames) {
 			if (global.opts?.gconly && !isGroup) continue
 			if (global.opts?.pconly && isGroup) continue
 			let plugin = global.plugins[name];
@@ -297,10 +305,11 @@ export async function handler(chatUpdate) {
 				m.plugin = name;
 				if (m.chat in global.db.data.chats || JID_USER in global.db.data.users) {
 					let chat = global.db.data.chats[m.chat];
-					let user = global.db.data.users[JID_USER];
+					let user = userData = _user = await getUser(JID_USER);
 					if (name != 'owner-unbanchat.js' && name != 'owner-exec.js' && name != 'owner-exec2.js' && name != 'tools-delete.js' && chat?.isBanned) return; 
 					if (name != 'owner-unbanuser.js' && user?.banned) return;
 				}
+				isPrems = isROwner || Boolean(await getEntitlement(JID_USER));
 				if (plugin.rowner && plugin.owner && !(isROwner || isOwner)) {
 					fail('owner', m, this);
 					continue;
@@ -315,10 +324,6 @@ export async function handler(chatUpdate) {
 				}
 				if (plugin.mods && !isMods) {
 					fail('mods', m, this);
-					continue;
-				}
-				if (plugin.premium && !isPrems) {
-					fail('premium', m, this);
 					continue;
 				}
 				if (plugin.group && !m.isGroup) {
@@ -344,12 +349,10 @@ export async function handler(chatUpdate) {
 				if (xp > 200)
 					m.reply('Ngecit -_-'); 
 				else m.exp += xp;
-				if (!isPrems && plugin.limit && global.db.data.users[JID_USER].limit < plugin.limit * 1) {
-					this.reply(m.chat, `[❗] Limit anda habis, silahkan beli melalui *${usedPrefix}buy limit*`, m);
-					continue; 
-				}
-				if (plugin.level > _user.level) {
-					this.reply(m.chat, `[💬] Diperlukan level ${plugin.level} untuk menggunakan perintah ini\n*Level mu:* ${_user.level} 📊`, m);
+				const userLevel = (typeof _user.level === 'number' || typeof _user.level === 'string') &&
+					Number.isFinite(Number(_user.level)) ? Number(_user.level) : 0;
+				if (plugin.level > userLevel) {
+					this.reply(m.chat, `[💬] Diperlukan level ${plugin.level} untuk menggunakan perintah ini\n*Level mu:* ${userLevel} 📊`, m);
 					continue; 
 				}
 				let extra = {
@@ -365,6 +368,7 @@ export async function handler(chatUpdate) {
 					groupMetadata,
 					user: groupUser ,
 					userData,
+					userJid: JID_USER,
 					bot,
 					isROwner,
 					isOwner,
@@ -376,10 +380,38 @@ export async function handler(chatUpdate) {
 					__dirname: ___dirname,
 					__filename,
 				};
+				let limitUsed = 0;
+				let pluginStarted = false;
 				try {
+					const cost = plugin.limit === true ? 1 : plugin.limit == null || plugin.limit === false ? 0 : plugin.limit;
+					if (!Number.isSafeInteger(cost) || cost < 0) throw new Error(`Invalid limit metadata: ${name}`);
+					if (cost > 0 || plugin.premium) {
+						// Permission and debit share one transaction-time entitlement.
+						const charge = await authorizeAndUseLimit(JID_USER, cost, { requirePremium: Boolean(plugin.premium) });
+						if (!charge.ok) {
+							if (charge.reason === 'PREMIUM_REQUIRED') await fail('premium', m, this);
+							else await this.reply(m.chat, `[❗] Limit anda habis, silahkan beli melalui *${usedPrefix}buy limit*`, m);
+							continue;
+						}
+						limitUsed = charge.used;
+						userData.limit = charge.remaining;
+						extra.isPrems = isPrems = Boolean(charge.unlimited);
+					}
+					m.limit = limitUsed;
+					pluginStarted = true;
 					await plugin.call(this, m, extra);
-					if (!isPrems) m.limit = m.limit || plugin.limit || false;
 				} catch (e) {
+					// Preserve the old throw-is-unbilled contract. The message lease
+					// keeps this refund in the same reset epoch as its admission.
+					if (limitUsed > 0) {
+						try {
+							const remaining = await refundLimit(JID_USER, limitUsed);
+							if (remaining !== null) userData.limit = remaining;
+							limitUsed = 0;
+						} catch (refundError) {
+							console.error('[LIMIT REFUND] Gagal:', refundError);
+						}
+					}
 					m.error = e;
 					console.error(e);
 					if (e) {
@@ -396,14 +428,15 @@ export async function handler(chatUpdate) {
 						m.reply(text);
 					}
 				} finally {
-					if (typeof plugin.after === 'function') {
+					if (pluginStarted && typeof plugin.after === 'function') {
 						try {
 							await plugin.after.call(this, m, extra);
 						} catch (e) {
 							console.error(e);
 						}
 					}
-					if (m.limit) m.reply(+m.limit + ' Limit terpakai ✔️');
+					m.limit = limitUsed;
+					if (limitUsed) m.reply(limitUsed + ' Limit terpakai ✔️');
 				}
 				break;
 			}
@@ -413,16 +446,9 @@ export async function handler(chatUpdate) {
 	} finally {
 		let user, stats = global.db.data.stats;
 		if (m) {
-			let JID_USER = m.sender
-			if (m.sender && (m.sender.endsWith('@lid') || m.sender.startsWith('1735'))) {
-				const resolved = await this.findUserId(m.sender).catch(() => null)
-				if (resolved && resolved.phoneNumber) {
-					JID_USER = resolved.phoneNumber.split('@')[0] + '@s.whatsapp.net'
-				}
-			}
-			if (JID_USER && (user = global.db.data.users[JID_USER])) {
+			if (userInitialized && (user = global.db.data.users[JID_USER]) &&
+				Number.isFinite(user.exp) && Number.isFinite(m.exp) && Number.isFinite(user.exp + m.exp)) {
 				user.exp += m.exp;
-				user.limit -= m.limit * 1;
 			}
 
 			let stat;
@@ -455,18 +481,8 @@ export async function handler(chatUpdate) {
 		} catch (e) {
 			console.log(m, m.quoted, e);
 		}
-		if (global.db.data.settings[this.user.jid]?.autoread) await this.readMessages([m.key]);
+		if (m && global.db.data.settings[this.user.jid]?.autoread) await this.readMessages([m.key]);
 	}
-}
-
-const fixJid = async (conn, jid) => {
-  jid = cleanJid(jid)
-  try {
-    const data = await conn.findUserId(jid)
-    return cleanJid(data?.phoneNumber || data?.jid || jid)
-  } catch {
-    return jid
-  }
 }
 
 const sendForceMention = async (conn, jid, text, mentions = [], quoted = null) => {
@@ -495,7 +511,7 @@ export async function participantsUpdate({ id, participants, action, simulate = 
     case 'remove':
       if (!chat.welcome) break
       for (let user of participants) {
-        user = await fixJid(this, user?.phoneNumber || user?.id || user)
+        user = cleanJid(user?.id || user?.jid || user?.lid || user?.phoneNumber || user)
         let text = (
           action === 'add'
             ? chat.sWelcome || this.welcome || 'Welcome, @user!'
@@ -513,7 +529,7 @@ export async function participantsUpdate({ id, participants, action, simulate = 
     case 'demote':
       if (!chat.detect) break
       for (let user of participants) {
-        user = await fixJid(this, user?.phoneNumber || user?.id || user)
+        user = cleanJid(user?.id || user?.jid || user?.lid || user?.phoneNumber || user)
         let text = (
           action === 'promote'
             ? chat.sPromote || '@user sekarang admin'
