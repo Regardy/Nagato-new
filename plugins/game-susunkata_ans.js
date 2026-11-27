@@ -1,3 +1,4 @@
+import { transactUser } from '../lib/user-service.js'
 import similarity from 'similarity'
 const threshold = 0.72
 export async function before(m) {
@@ -9,8 +10,10 @@ export async function before(m) {
         let json = JSON.parse(JSON.stringify(this.game[id][1]))
         // m.reply(JSON.stringify(json, null, '\t'))
         if (m.text.toLowerCase() == json.jawaban.toLowerCase().trim()) {
-            global.db.data.users[m.sender].money += this.game[id][2]
-            global.db.data.users[m.sender].limit += 1
+            await transactUser(m.userJid, (user) => {
+                user.money += this.game[id][2]
+                user.limit += 1
+            })
             m.reply(`*🎉BENAR!🎉*\n+${this.game[id][2]} 💰Money\n+1 🎫Limit`)
             clearTimeout(this.game[id][3])
             delete this.game[id]

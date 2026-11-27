@@ -1,42 +1,24 @@
-/*
-wa.me/6282285357346
-github: https://github.com/sadxzyq
-Instagram: https://instagram.com/tulisan.ku.id
-ini wm gw cok jan di hapus
-*/
+import { transactUser } from '../lib/user-service.js'
 
 let handler = m => m
 
 handler.all = async function (m) {
-    let user = global.db.data.users[m.sender]
-    
-    // Tambahin filter ini cok biar aman
-    if (!user) return 
-    
-    if ((user.money * 1) > 999999999999999999) {
-        user.money = 999999999999999999
-    } else if ((user.money * 1) < 0) {
-        user.money = 0
+  if (!m.userJid) return
+  await transactUser(m.userJid, user => {
+    for (const [field, maximum] of [
+      ['money', Number.MAX_SAFE_INTEGER],
+      ['health', 100000],
+      ['exp', Number.MAX_SAFE_INTEGER],
+      ['limit', Number.MAX_SAFE_INTEGER],
+      ['bank', Number.MAX_SAFE_INTEGER],
+    ]) {
+      const value = typeof user[field] === 'string' && user[field].trim() !== ''
+        ? Number(user[field]) : user[field]
+      if (typeof value === 'number' && Number.isFinite(value)) {
+        user[field] = Math.min(maximum, Math.max(0, value))
+      }
     }
-    if ((user.health * 1) > 100000) {
-        user.health = 100000
-    } else if ((user.health * 1) < 0) {
-        user.health = 0
-    }
-    if ((user.exp * 1) > 999999999999999999999999999) {
-         user.exp = 999999999999999999999999999
-    } else if ((user.exp * 1) < 0) {
-         user.exp = 0
-    }
-    if ((user.limit * 1) > 999999999999999999) {
-         user.limit = 999999999999999999
-    } else if ((user.limit * 1) < 0) {
-         user.limit = 0
-    }
-    if ((user.bank * 1) > 999999999999999999) {
-         user.bank = 999999999999999999
-    } else if ((user.bank * 1) < 0) {
-         user.bank = 0
-    }
+  }, { createIfMissing: false })
 }
+
 export default handler

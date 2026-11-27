@@ -1,6 +1,8 @@
+import { listUsersSnapshot } from '../lib/user-service.js'
+
 let handler = async (m, { conn, usedPrefix, command }) => {
-  let users = Object.entries(global.db.data.users)
-    .map(([jid, data]) => ({ jid, limit: data.limit || 0 }))
+  let users = (await listUsersSnapshot())
+    .map(data => ({ jid: data.jid, limit: data.limit || 0 }))
     .sort((a, b) => b.limit - a.limit)
     .slice(0, 10) // top 10
 

@@ -26,6 +26,7 @@ import chalk from 'chalk';
 import pino from 'pino';
 import syntaxerror from 'syntax-error';
 import { Low, JSONFile } from 'lowdb';
+import { resetLimits, flushDatabase } from './lib/user-service.js';
 
 import { useMultiFileAuthState, Browsers, fetchLatestBaileysVersion, makeCacheableSignalKeyStore } from 'baileys';
 
@@ -38,30 +39,28 @@ global.prefix = global.prefix || /^[./#!]/
 global.db = new Low(new JSONFile(`database.json`));
 
 global.loadDatabase = async function loadDatabase() {
-	if (global.db.READ)
-		return new Promise((resolve) =>
-			setInterval(async function () {
-				if (!global.db.READ) {
-					clearInterval(this);
-					resolve(global.db.data == null ? global.loadDatabase() : global.db.data);
-				}
-			}, 1 * 1000)
-		);
-	if (global.db.data !== null) return;
-	global.db.READ = true;
-	await global.db.read().catch(console.error);
-	global.db.READ = null;
-	global.db.data = {
-		users: {},
-		chats: {},
-		stats: {},
-		msgs: {},
-		sticker: {},
-		settings: {},
-		...(global.db.data || {}),
-	};
+	const database = global.db;
+	if (database.READ) return database.READ;
+	if (database.data !== null) return database.data;
+	database.READ = (async () => {
+		// A failed read must stop startup, not turn into an empty DB to be flushed.
+		await database.read();
+		if (database.data !== null && (typeof database.data !== 'object' || Array.isArray(database.data))) {
+			throw new Error('Invalid database root; refusing to replace existing data.');
+		}
+		database.data = {
+			users: {}, chats: {}, stats: {}, msgs: {}, sticker: {}, settings: {},
+			...(database.data || {}),
+		};
+		return database.data;
+	})();
+	try {
+		return await database.READ;
+	} finally {
+		database.READ = null;
+	}
 };
-loadDatabase();
+await loadDatabase();
 
 const { state, saveCreds } = await useMultiFileAuthState('sessions');
 const { version } = await fetchLatestBaileysVersion();
@@ -99,7 +98,7 @@ if (!conn.authState.creds.registered) {
 if (global.db) {
 	setInterval(async () => {
 		if (global.db.data) {
-			await global.db.write().catch(console.error);
+			await flushDatabase().catch(console.error);
 		}
 		if ((global.support || {}).find) {
 			const tmp = [tmpdir(), 'tmp'];
@@ -233,7 +232,10 @@ global.reloadHandler = async function (restatConn) {
 	return true;
 };
 
-const pluginFolder = global.__dirname(join(__dirname, './plugins'));
+const pluginIndexFolder = global.__dirname(join(__dirname, './plugins/index'));
+const pluginFolder = fs.existsSync(pluginIndexFolder)
+	? pluginIndexFolder
+	: global.__dirname(join(__dirname, './plugins'));
 const pluginFilter = (filename) => /\.js$/.test(filename);
 global.plugins = {};
 async function filesInit() {
@@ -248,6 +250,8 @@ async function filesInit() {
 		}
 	}
 }
+// Apply today's helper policy before plugins or message listeners can mutate users.
+await runDailyLimitReset()
 filesInit()
 	.then((_) => console.log(`Successfully Loaded ${Object.keys(global.plugins).length} Plugins`))
 	.catch(console.error);
@@ -287,47 +291,26 @@ await global.reloadHandler();
 // ==================
 console.log('⏱️ Auto reset system aktif')
 
-setInterval(async () => {
-  if (!global.db?.data?.users) return
-
-  let now = new Date()
-  let today = now.toLocaleDateString('id-ID', { timeZone: 'Asia/Jakarta' })
-  let jam = now.toLocaleString('id-ID', {
-    timeZone: 'Asia/Jakarta',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false
+async function runDailyLimitReset() {
+  const pendingKey = Symbol.for('bot.limit-reset.pending.v1')
+  if (global[pendingKey]) return global[pendingKey]
+  const pending = resetLimits().then(result => {
+    if (result.reset) console.log(`[AUTO RESET LIMIT]\n✔️ Reset : ${result.total}\n🎁 Limit : ${result.limit}`)
+    return result
+  }).catch(error => {
+    console.error('[AUTO RESET LIMIT] Gagal; akan dicoba lagi:', error)
   })
-
-  // hanya jalan jam 00:00 WIB
-  if (jam !== '00.00' && jam !== '00:00') return
-
-  // cegah double reset
-  if (global.db.data.lastReset === today) return
-  global.db.data.lastReset = today
-
-  let jumlah = 50
-  let users = global.db.data.users
-
-  let total = 50
-
-  for (let jid in users) {
-    let user = users[jid]
-    if (!user) continue
-
-    // owner / premium bisa diskip kalau mau
-    if (user.premium || user.premiumTime > 0) continue
-
-    user.limit = jumlah
-    total++
+  global[pendingKey] = pending
+  try {
+    return await pending
+  } finally {
+    if (global[pendingKey] === pending) delete global[pendingKey]
   }
+}
 
-  await global.db.write().catch(console.error)
-
-  console.log(`[AUTO RESET LIMIT]
-✔️ Reset : ${total}
-🎁 Limit : ${jumlah}`)
-}, 60000)
+const resetTimerKey = Symbol.for('bot.limit-reset.timer.v1')
+if (global[resetTimerKey]) clearInterval(global[resetTimerKey])
+global[resetTimerKey] = setInterval(runDailyLimitReset, 60000)
 
 // Quick Test
 async function _quickTest() {

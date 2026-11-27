@@ -1,5 +1,6 @@
 import moment from 'moment-timezone'
 import fs from 'fs'
+import { peekUser } from '../lib/user-service.js'
 
 moment.locale('id')
 
@@ -21,18 +22,19 @@ function formatTag(tag) {
   return tag.replace(/[-_]/g, ' ').replace(/\b\w/g, c => c.toUpperCase())
 }
 
-let handler = async (m, { conn, usedPrefix, command, text, isOwner }) => {
+let handler = async (m, { conn, usedPrefix, command, text }) => {
   try {
     const THUMB = global.thumb || fs.readFileSync('./media/nagato.jpg')
 
-    const who = m.sender
-    const user = global.db.data.users[who]
+    const snapshot = await peekUser(m.userJid, { withEntitlement: true })
+    if (!snapshot) return m.reply('Data pengguna tidak ditemukan.')
+    const { user, entitlement } = snapshot
 
     const botname = global.namebot || conn.user?.name || 'ꪀꪖᧁꪖꪻꪮ'
     const owner = global.nameown || 'Owner'
 
-    const limit = (isOwner || user.premiumTime >= 1) ? '∞ Unlimited' : user.limit
-    const role = isOwner ? 'Owner' : (user.role || 'Newbie')
+    const limit = entitlement ? '∞ Unlimited' : user.limit
+    const role = entitlement === 'owner' ? 'Owner' : (user.role || 'Newbie')
     const totalexp = user.totalexp || user.exp || 0
 
     const plugins = Object.values(global.plugins || {}).filter(p => !p.disabled)

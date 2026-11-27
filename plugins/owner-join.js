@@ -1,8 +1,13 @@
+import { peekUser } from '../lib/user-service.js';
+
 let linkRegex = /chat.whatsapp.com\/([0-9A-Za-z]{20,24})( [0-9]{1,3})?/i;
 
 let handler = async (m, { conn, text, isOwner }) => {
     let [_, code, expired] = text.match(linkRegex) || [];
     if (!code) throw 'Link invalid';
+    const snapshot = await peekUser(m.userJid, { withEntitlement: true });
+    if (!snapshot) return m.reply('User tidak ada di database.');
+    const { user } = snapshot;
     let res;
     try {
         res = await conn.groupAcceptInvite(code);
@@ -22,7 +27,6 @@ Note: Laporan apapun tentang ini tidak akan ditanggapi oleh Owner
         throw error;
     }
 
-    let user = global.db.data.users[m.sender];
     let now = Date.now();
     let maxTime = Math.floor((user.premiumTime - now) / (1000 * 60 * 60 * 24)); // calculate remaining premium time in days
 

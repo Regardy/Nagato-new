@@ -1,14 +1,22 @@
+import { transactUser } from '../lib/user-service.js'
+
 let handler = async(m, { conn }) => {
-    let user = global.db.data.users[m.sender]
-    let __timers = (new Date - user.freelimit)
-    let _timers = (79200000 - __timers)
-    let timers = clockString(_timers) 
-    if (new Date - user.freelimit > 79200000) {
-    if (user.limit >= 1) throw '_Limit Kamu Harus 0 Untuk Mengambil Free Limit_'
+    let timers
+    const user = await transactUser(m.userJid, (user) => {
+        const now = Date.now()
+        let __timers = (now - user.freelimit)
+        let _timers = (79200000 - __timers)
+        timers = clockString(_timers)
+        if (!(now - user.freelimit > 79200000)) return { cancelled: true }
+        if (user.limit >= 1) return { cancelled: true, reason: 'LIMIT_NOT_EMPTY' }
+        user.limit += 5
+        user.freelimit = now
+    })
+    if (user.cancelled) {
+        if (user.reason === 'LIMIT_NOT_EMPTY') throw '_Limit Kamu Harus 0 Untuk Mengambil Free Limit_'
+        return m.reply(`_Silahkan Tunggu Selama_ _*${timers}*_ _Untuk Mengambil Limit Kembali..._`)
+    }
     m.reply(`_Sukses Mendapatkan_\n_+${rpg.emoticon('limit')}5 Limit_`)
-    user.limit += 5
-    user.freelimit = new Date * 1
-    } else m.reply(`_Silahkan Tunggu Selama_ _*${timers}*_ _Untuk Mengambil Limit Kembali..._`)
 }
 handler.help = ['freelimit']
 handler.tags = ['rpg']

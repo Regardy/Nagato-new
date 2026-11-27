@@ -11,7 +11,7 @@
   },
   "scripts": {
     "start": "node index.js",
-    "test": "node test-buttons-compat.mjs && node test-buttons.mjs && node test-menu.mjs && node test-tictactoe.mjs && node test-finduserid.mjs && node test-audio-sticker-media.mjs && node test-audiosticker.mjs",
+    "test": "node --test test-sticker.mjs && node test-buttons-compat.mjs && node test-buttons.mjs && node test-menu.mjs && node test-tictactoe.mjs && node test-finduserid.mjs && node test-audio-sticker-media.mjs && node test-audiosticker.mjs",
     "test:audiosticker": "node test-audio-sticker-media.mjs && node test-audiosticker.mjs",
     "dev": "nodemon --experimental-specifier-resolution=node index.js"
   },

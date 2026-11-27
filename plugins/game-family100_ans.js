@@ -1,3 +1,4 @@
+import { transactUser } from '../lib/user-service.js'
 import similarity from 'similarity'
 const threshold = 0.72 // semakin tinggi nilai, semakin mirip
 export async function before(m) {
@@ -17,9 +18,10 @@ export async function before(m) {
         }
         if (room.terjawab[index])
             return !0
-        let users = global.db.data.users[m.sender]
         room.terjawab[index] = m.sender
-        users.exp += room.winScore
+        await transactUser(m.userJid, (user) => {
+            user.exp += room.winScore
+        })
     }
     let isWin = room.terjawab.length === room.terjawab.filter(v => v).length
     let caption = `

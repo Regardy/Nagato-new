@@ -1,27 +1,16 @@
 import { createHash } from 'crypto'
+import { transactUser } from '../lib/user-service.js'
 
 let handler = async function (m, { args, usedPrefix, command }) {
   if (!args[0]) throw `Serial Number kosong! Ketik *${usedPrefix}sn* terlebih dahulu untuk melihat SN kamu.`
-  
-  // 1. SINKRONISASI JID: Amankan mapping nomor (Antidote LID/NaN) agar sama dengan database
-  let JID_USER = m.sender
-  if (m.sender && (m.sender.endsWith('@lid') || m.sender.startsWith('1735'))) {
-    const resolved = await this.findUserId(m.sender).catch(() => null)
-    if (resolved && resolved.phoneNumber) {
-      JID_USER = resolved.phoneNumber.split('@')[0] + '@s.whatsapp.net'
-    }
-  }
 
-  let user = global.db.data.users[JID_USER]
-  
-  // 2. GENERATE ULANG SN BERDASARKAN JID YANG SUDAH BERSIH
-  let sn = createHash('md5').update(JID_USER).digest('hex')
-  
-  // Pengecekan Serial Number
+  const sn = createHash('md5').update(m.userJid).digest('hex')
   if (args[0].trim() !== sn) throw 'Serial Number yang kamu masukkan salah! Periksa kembali SN kamu.'
-  
-  // 3. EKSEKUSI UNREGISTER
-  user.registered = false
+
+  const user = await transactUser(m.userJid, (user) => {
+    user.registered = false
+  }, { createIfMissing: false })
+  if (!user) return
   m.reply('```Success Unregister! Akun kamu berhasil dihapus dari database.```')
 }
 

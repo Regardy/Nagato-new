@@ -1,14 +1,17 @@
+import { peekUser } from '../lib/user-service.js';
+
 let handler = async (m, { conn, command, args, usedPrefix }) => {
-    let user = global.db.data.users[m.sender];
+    const snapshot = await peekUser(m.userJid, { withEntitlement: true });
+    const user = snapshot?.user;
     const tag = '@' + m.sender.split`@`[0]
-    let playButton = global.db.data.users[m.sender].playButton;
-    const formattedSubscribers = new Intl.NumberFormat().format(user.subscribers)
-    const formattedViewers = new Intl.NumberFormat().format(user.viewers)
-    const formattedLike = new Intl.NumberFormat().format(user.like)
+    const playButton = user?.playButton;
+    const formattedSubscribers = new Intl.NumberFormat().format(user?.subscribers)
+    const formattedViewers = new Intl.NumberFormat().format(user?.viewers)
+    const formattedLike = new Intl.NumberFormat().format(user?.like)
 
     try {
         if (command === 'akunyt') {
-            if (!user.youtube_account) {
+            if (!user?.youtube_account) {
                 return conn.reply(m.chat, `Hey Kamu Iya Kamu ${tag} Buat akun terlebih dahulu\nKetik: .createakun`, m);
             } else {
                 return conn.reply(m.chat, `📈 Akun YouTube Anda 📉\n
@@ -24,7 +27,7 @@ let handler = async (m, { conn, command, args, usedPrefix }) => {
             }
         } else if (/live/i.test(command) && args[0] === 'youtuber') {
             // Check if user has a YouTube account
-            if (!user.youtube_account) {
+            if (!user?.youtube_account) {
                 return conn.reply(m.chat, `Hey Kamu Iya Kamu ${tag} Buat akun terlebih dahulu\nKetik: .createakun`, m);
             }
 

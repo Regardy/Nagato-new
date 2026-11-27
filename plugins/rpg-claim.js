@@ -1,32 +1,36 @@
+import { transactUser } from '../lib/user-service.js'
+
 const COOLDOWN = 86400000
 
 let handler = async (m, { conn }) => {
-  let user = global.db.data.users[m.sender]
+  let remaining, money, exp, limit, potion
+  const user = await transactUser(m.userJid, (user) => {
+    const now = Date.now()
+    const last = user.lastclaim || 0
+    remaining = COOLDOWN - (now - last)
+    if (remaining > 0) return { cancelled: true }
+
+    if (!user.money) user.money = 0
+    if (!user.exp) user.exp = 0
+    if (!user.limit) user.limit = 0
+    if (!user.potion) user.potion = 0
+
+    money = 5000 + Math.floor(Math.random() * 5000)
+    exp = 200 + Math.floor(Math.random() * 300)
+    limit = 5
+    potion = Math.floor(Math.random() * 3)
+
+    user.money += money
+    user.exp += exp
+    user.limit += limit
+    user.potion += potion
+    user.lastclaim = now
+  }, { createIfMissing: false })
   if (!user) return m.reply('User tidak ada di database.')
-
-  let now = Date.now()
-  let last = user.lastclaim || 0
-  let remaining = COOLDOWN - (now - last)
-
-  if (remaining > 0) {
+  if (user.cancelled) {
     return m.reply(`Kamu sudah claim hari ini.\nTunggu ${clockString(remaining)} lagi.`)
   }
 
-  if (!user.money) user.money = 0
-  if (!user.exp) user.exp = 0
-  if (!user.limit) user.limit = 0
-  if (!user.potion) user.potion = 0
-
-  let money = 5000 + Math.floor(Math.random() * 5000)
-  let exp = 200 + Math.floor(Math.random() * 300)
-  let limit = 5
-  let potion = Math.floor(Math.random() * 3)
-
-  user.money += money
-  user.exp += exp
-  user.limit += limit
-  user.potion += potion
-  user.lastclaim = now
 
   let text = `
 🎁 *DAILY CLAIM BERHASIL*

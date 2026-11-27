@@ -1,22 +1,35 @@
+import { peekUser, transactUser } from '../lib/user-service.js'
+
 let handler = m => m
-handler.before = m => {
-  let user = global.db.data.users[m.sender] || {}
-  if (user.afk > -1) {
-    m.reply(`
-Kamu berhenti AFK${user.afkReason ? ' setelah ' + user.afkReason : ''}
-Selama ${(new Date - user.afk).toTimeString()}
-`.trim())
+handler.before = async (m, { conn }) => {
+  let previous
+  const sender = await transactUser(m.userJid, user => {
+    if (!(user.afk > -1)) return { cancelled: true }
+    previous = { afk: user.afk, reason: user.afkReason }
     user.afk = -1
     user.afkReason = ''
+  }, { createIfMissing: false })
+  if (sender && !sender.cancelled) {
+    await m.reply(`
+Kamu berhenti AFK${previous.reason ? ' setelah ' + previous.reason : ''}
+Selama ${(new Date - previous.afk).toTimeString()}
+`.trim())
   }
-  let jids = [...new Set([...(m.mentionedJid || []), ...(m.quoted ? [m.quoted.sender] : [])])]
-  for (let jid of jids) {
-    let user = global.db.data.users[jid]
-    if (!user) continue
-    let afkTime = user.afk
+  const jids = [...new Set([...(m.mentionedJid || []), ...(m.quoted ? [m.quoted.sender] : [])])]
+  for (const jid of jids) {
+    let userJid = jid === m.sender ? m.userJid : conn.decodeJid(jid)
+    if (!/^\d+@(s\.whatsapp\.net|lid)$/.test(userJid || '')) continue
+    if (jid !== m.sender && userJid.endsWith('@lid')) {
+      const resolved = await conn.findUserId(userJid).catch(() => null)
+      const phoneNumber = conn.decodeJid(resolved?.phoneNumber)
+      if (/^\d+@s\.whatsapp\.net$/.test(phoneNumber || '')) userJid = phoneNumber
+    }
+    const snapshot = await peekUser(userJid, { withEntitlement: true })
+    if (!snapshot) continue
+    const afkTime = snapshot.user.afk
     if (!afkTime || afkTime < 0) continue
-    let reason = user.afkReason || ''
-    m.reply(`
+    const reason = snapshot.user.afkReason || ''
+    await m.reply(`
 Jangan tag dia!
 Dia sedang AFK ${reason ? 'dengan alasan ' + reason : 'tanpa alasan'}
 Selama ${(new Date - afkTime).toTimeString()}

@@ -1,3 +1,5 @@
+import { transactUser } from '../lib/user-service.js'
+
 class Blackjack {
     decks;
     state = "waiting";
@@ -246,7 +248,7 @@ const formatter = new Intl.NumberFormat('id-ID', {
   currency: 'IDR'
 });
 
-const templateBlackjackMessage = (usedPrefix, command, conn, m, blackjack) => {
+const templateBlackjackMessage = async (usedPrefix, command, conn, m, blackjack) => {
     const { table, state } = blackjack;
     const { bet, dealer, player, payout } = table;
     let message = '';
@@ -281,7 +283,9 @@ const templateBlackjackMessage = (usedPrefix, command, conn, m, blackjack) => {
 
 > *\`${(state === "player_win" ? "You win! 🎉" : state === "dealer_win" ? "Dealer wins. 😔" : state === "draw" ? "Draw. 🤝" : state === "player_blackjack" ? "Blackjack! 🥳" : "Dealer got Blackjack! 😔").toUpperCase()}\`*\n*Bet:*\n- \`\`\`${formatter.format(bet)}\`\`\`\n*Payout:*\n- \`\`\`${formatter.format(payout)}\`\`\`
 `;
-            global.db.data.users[conn.blackjack[m.chat].idPemain].exp += 1000
+            await transactUser(m.userJid, (user) => {
+                user.exp += 1000
+            })
             delete conn.blackjack[m.chat];
             break;
         default:
@@ -329,7 +333,7 @@ const handler = async (m, { conn, usedPrefix, command, args }) => {
                     conn.blackjack[m.chat].placeBet(betAmount);
                     conn.blackjack[m.chat].start();
                     const table = conn.blackjack[m.chat];
-                    const pesanStart = templateBlackjackMessage(usedPrefix, command, conn, m, table);
+                    const pesanStart = await templateBlackjackMessage(usedPrefix, command, conn, m, table);
                     await conn.reply(m.chat, pesanStart, m);
                 }
                 break;
@@ -341,7 +345,7 @@ const handler = async (m, { conn, usedPrefix, command, args }) => {
                 }
                 conn.blackjack[m.chat].hit();
                 const tableHit = conn.blackjack[m.chat];
-                const pesanHit = templateBlackjackMessage(usedPrefix, command, conn, m, tableHit);
+                const pesanHit = await templateBlackjackMessage(usedPrefix, command, conn, m, tableHit);
                 await conn.reply(m.chat, pesanHit, m);
                 break;
 
@@ -352,7 +356,7 @@ const handler = async (m, { conn, usedPrefix, command, args }) => {
                 }
                 conn.blackjack[m.chat].stand();
                 const tableStand = conn.blackjack[m.chat];
-                const pesanStand = templateBlackjackMessage(usedPrefix, command, conn, m, tableStand);
+                const pesanStand = await templateBlackjackMessage(usedPrefix, command, conn, m, tableStand);
                 await conn.reply(m.chat, pesanStand, m);
                 break;
 
@@ -363,7 +367,7 @@ const handler = async (m, { conn, usedPrefix, command, args }) => {
                 }
                 conn.blackjack[m.chat].doubleDown();
                 const tableDouble = conn.blackjack[m.chat];
-                const pesanDouble = templateBlackjackMessage(usedPrefix, command, conn, m, tableDouble);
+                const pesanDouble = await templateBlackjackMessage(usedPrefix, command, conn, m, tableDouble);
                 await conn.reply(m.chat, pesanDouble, m);
                 break;
 

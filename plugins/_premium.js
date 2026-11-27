@@ -1,16 +1,18 @@
+import { transactUser } from '../lib/user-service.js'
+
 let handler = m => m
 
 handler.before = async function (m) {
-    let user = db.data.users[m.sender]
-    
-    // Kasih tembok ini biar ga nyungsep pas datanya kosong
-    if (!user) return 
-    
-    if (user.role === 'Premium user' && user.premiumTime < Date.now()) {
-        user.role = 'Free user'
-        user.premiumTime = 0
-        user.premium = false
+  if (!m.userJid) return
+  await transactUser(m.userJid, user => {
+    const expired = user.premiumTime !== Infinity && user.premiumTime <= Date.now()
+    const permanent = user.premiumTime === Infinity || (user.premium === true && user.premiumTime === null)
+    if (user.role === 'Premium user' && expired && !permanent) {
+      user.role = 'Free user'
+      user.premiumTime = 0
+      user.premium = false
     }
+  }, { createIfMissing: false })
 }
 
 export default handler

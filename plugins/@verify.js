@@ -1,9 +1,13 @@
 import { createHash } from 'crypto'
+import { transactUser } from '../lib/user-service.js'
+
 let handler = async (m, { text, usedPrefix }) => {
-let user = global.db.data.users[m.sender]
-if(user.registered !== false) throw 'Kamu Sudah mendaftar!!\nIngin daftar ulang? ketik unreg'
-    user.registered = true
-    let sn = createHash('md5').update(m.sender).digest('hex')
+    const user = await transactUser(m.userJid, user => {
+        if (user.registered !== false) return { cancelled: true }
+        user.registered = true
+    })
+    if (user.cancelled) throw 'Kamu Sudah mendaftar!!\nIngin daftar ulang? ketik unreg'
+    let sn = createHash('md5').update(m.userJid).digest('hex')
     let p = `*Selamat Kamu sudah Mendaftar ✅*\n•Ketik Menu Untuk Melanjutkan\n\n•Sn Kamu: *${sn}*`
     const arr = [
         { text: `*[ V ]*\n\n${p}`, timeout: 100 },

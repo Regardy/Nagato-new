@@ -5,6 +5,7 @@ import { lookup } from 'node:dns/promises'
 import { isIP } from 'node:net'
 import https from 'node:https'
 import pino from 'pino'
+import { peekUser } from '../lib/user-service.js'
 import { buildStickerWithExif, buildAudioMessageFromBuffer, sendCombinedAudioSticker, isWebpAnimated, MAX_DURATION, MAX_MEDIA_BYTES } from '../lib/audio-sticker.js'
 
 export const SESSION_SECONDS = 60
@@ -29,10 +30,12 @@ function unwrap(raw) {
 
 export function detectMediaInfo(node) {
   if (!node) return { kind: null }
-  // smsg quoted objects may expose media directly or under msg, without a container.
-  let type = ''
-  let mediaObj = node.msg || node
-  for (const raw of [node.message, node.messages, node.fakeObj?.message, node.mediaMessage]) {
+  // Keep the same quoted-media contract as sticker-sticker.js:
+  // let q = m.quoted ? m.quoted : m; let mime = (q.msg || q).mimetype || q.mediaType
+  const q = node
+  let type = q.mtype || q.mediaType || ''
+  let mediaObj = q.msg || q
+  for (const raw of [q.message, q.messages, q.fakeObj?.message, q.mediaMessage]) {
     const container = unwrap(raw)
     const key = Object.keys(container).find(key => /^(image|video|ptv|sticker|audio|document)Message$/.test(key))
     if (!key || !container[key]) continue
@@ -40,9 +43,8 @@ export function detectMediaInfo(node) {
     mediaObj = container[key]
     break
   }
-  type = type || node.mtype || node.mediaType || ''
-  const mime = String(mediaObj?.mimetype || (node.msg || node).mimetype || node.mimetype || node.mediaType || '').toLowerCase()
-  const seconds = Number(mediaObj?.seconds || node.seconds || 0)
+  const mime = String((q.msg || q).mimetype || q.mediaType || mediaObj?.mimetype || q.mimetype || '').toLowerCase()
+  const seconds = Number((q.msg || q).seconds || mediaObj?.seconds || q.seconds || 0)
   let kind = null
   if (/^video\//.test(mime) || /^(video|ptv)Message$/.test(type)) kind = 'video'
   else if (/webp/.test(mime) || type === 'stickerMessage') kind = 'webp'
@@ -272,8 +274,10 @@ async function handler(m, extra = {}) {
   const audioUrl = text.match(/https?:\/\/[^\s]+/i)?.[0]?.replace(/[),.;]+$/, '')
   const target = audioTarget(m, own, quoted)
   if (active && target) return consumeSession(m, extra, active, target, this)
-  const visual = ['image', 'webp', 'video'].includes(own.kind) ? { node: m, info: own }
-    : ['image', 'webp', 'video'].includes(quoted.kind) ? { node: m.quoted, info: quoted } : null
+  const q = m.quoted ? m.quoted : m
+  const qInfo = q === m ? own : quoted
+  const visual = ['image', 'webp', 'video'].includes(qInfo.kind) ? { node: q, info: qInfo }
+    : ['image', 'webp', 'video'].includes(own.kind) ? { node: m, info: own } : null
   if (!visual) {
     if (!own.kind && !quoted.kind) console.debug('[AUDIOSTICKER] media tidak terdeteksi', {
       command, ownType: m.mtype || m.mediaType || null,
@@ -374,7 +378,7 @@ handler.acceptsSessionInput = function (m, extra = {}) {
   if (!m || m.fromMe || m.key?.fromMe || m.isBaileys || /@(broadcast|newsletter)$/.test(m.chat || '')) return false
   const session = conn?.audioStickerSessions?.get(sessionKey(m))
   if (!session || session.processing || Date.now() >= session.expiresAt) return false
-  if (extra.userData?.banned || extra.user?.banned || global.db?.data?.users?.[m.sender]?.banned || global.db?.data?.chats?.[m.chat]?.isBanned) return false
+  if (extra.userData?.banned || global.db?.data?.chats?.[m.chat]?.isBanned) return false
   if (m.isCommand || extra.match?.[0]?.[0]) return false
   const target = audioTarget(m)
   return Boolean(target && (target.node === m || !String(m.text || m.body || '').trim()))
@@ -387,6 +391,11 @@ handler.before = async function (m, extra = {}) {
     clearSession(conn, sessionKey(m), session)
     return false
   }
+  if (!session) return false
+  // The synchronous prefix gate receives userData from the dispatcher. Hooks
+  // without that snapshot read the DB identity, never the group participant.
+  const userData = extra.userData ?? (await peekUser(m.userJid, { withEntitlement: true }))?.user
+  extra = { ...extra, userData }
   if (!handler.acceptsSessionInput.call(this, m, extra)) return false
   await consumeSession(m, { ...extra, conn }, session, audioTarget(m), this)
   return true

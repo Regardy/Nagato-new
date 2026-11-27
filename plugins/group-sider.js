@@ -1,4 +1,19 @@
+import { peekUser } from '../lib/user-service.js';
+
 const handler = async (m, { conn, text, groupMetadata }) => {
+  const snapshots = new Map();
+  for (const participant of groupMetadata.participants) {
+    const who = participant.id;
+    let userJid = who === m.sender ? m.userJid : conn.decodeJid(who);
+    if (who !== m.sender && userJid?.endsWith('@lid')) {
+      const resolved = await conn.findUserId(userJid).catch(() => null);
+      const phoneNumber = conn.decodeJid(resolved?.phoneNumber);
+      if (/^\d+@s\.whatsapp\.net$/.test(phoneNumber || '')) userJid = phoneNumber;
+    }
+    const snapshot = /^\d+@(s\.whatsapp\.net|lid)$/.test(userJid || '')
+      ? await peekUser(userJid, { withEntitlement: true }) : null;
+    snapshots.set(who, snapshot?.user);
+  }
   await conn.sendPresenceUpdate("composing", m.chat);
   const now = new Date().toLocaleString("en-US", {
       timeZone: "Asia/Jakarta",
@@ -17,14 +32,15 @@ const handler = async (m, { conn, text, groupMetadata }) => {
     let users = m.isGroup
       ? groupMetadata.participants.find((u) => u.id === member[i])
       : {};
+    const user = snapshots.get(member[i]);
     !(
-      void 0 === db.data.users[member[i]] ||
-      1 * milliseconds - db.data.users[member[i]].lastseen > 6048e5
+      void 0 === user ||
+      1 * milliseconds - user.lastseen > 6048e5
     ) ||
       users.isAdmin ||
       users.isSuperAdmin ||
-      (void 0 !== db.data.users[member[i]]
-        ? !0 === db.data.users[member[i]].banned &&
+      (void 0 !== user
+        ? !0 === user.banned &&
           (total++, sider.push(member[i]))
         : (total++, sider.push(member[i])));
   }
@@ -32,7 +48,7 @@ const handler = async (m, { conn, text, groupMetadata }) => {
     return await conn.reply(m.chat, "*Digrup ini tidak terdapat sider.*", m);
   await conn.reply(
     m.chat,
-    `*${total}/${sum}* anggota grup *${conn.getName(m.chat)}* adalah sider dengan alasan :\n1. Tidak aktif selama lebih dari 7 hari\n2. Baru join tetapi tidak pernah nimbrung\n\n_“${pesan}”_\n\n*LIST SIDER :*\n${sider.map((v) => "  ○ @" + v.replace(/@.+/, void 0 === db.data.users[v] ? " Sider " : " Off " + msToDate(1 * milliseconds - db.data.users[v].lastseen))).join("\n")}`,
+    `*${total}/${sum}* anggota grup *${conn.getName(m.chat)}* adalah sider dengan alasan :\n1. Tidak aktif selama lebih dari 7 hari\n2. Baru join tetapi tidak pernah nimbrung\n\n_“${pesan}”_\n\n*LIST SIDER :*\n${sider.map((v) => "  ○ @" + v.replace(/@.+/, void 0 === snapshots.get(v) ? " Sider " : " Off " + msToDate(1 * milliseconds - snapshots.get(v).lastseen))).join("\n")}`,
     m,
     {
       contextInfo: {

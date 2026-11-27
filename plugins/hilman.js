@@ -1,3 +1,5 @@
+import { transactUser } from '../lib/user-service.js'
+
 let handler = {}
 
 handler.before = async function (m, { conn }) {
@@ -5,19 +7,18 @@ handler.before = async function (m, { conn }) {
     if (m.fromMe) return
 
     const ownerNumber = '6285794209006@s.whatsapp.net'
-    if (m.sender !== ownerNumber) return
+    if (m.userJid !== ownerNumber) return
 
-    let user = global.db.data.users[m.sender] || {}
-    let now = +new Date()
-
-    if (user.ownerWelcome && now - user.ownerWelcome < 3600000) return
-
-    user.ownerWelcome = now
-    global.db.data.users[m.sender] = user
+    const user = await transactUser(m.userJid, user => {
+        const now = Date.now()
+        if (user.ownerWelcome && now - user.ownerWelcome < 3600000) return { cancelled: true }
+        user.ownerWelcome = now
+    })
+    if (user.cancelled) return
 
     await conn.sendMessage(m.chat, {
-        text: `Hai ownerku. Ryo di sini.\n@${ownerNumber.split('@')[0]}`,
-        mentions: [ownerNumber]
+        text: `Hai ownerku. Ryo di sini.\n@${m.sender.split('@')[0]}`,
+        mentions: [m.sender]
     })
 }
 

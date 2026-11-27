@@ -1,8 +1,12 @@
+import { peekUser } from '../lib/user-service.js'
+
 let handler = async (m, {
 	conn,
 	usedPrefix
 }) => {
-	let warning = global.db.data.users[m.sender].warning
+	const snapshot = await peekUser(m.userJid, { withEntitlement: true })
+	if (!snapshot) return m.reply('User tidak ada di database.')
+	const { warning } = snapshot.user
 
 	let ndy = `
 *Kamu Memiliki ${warning} Warn*

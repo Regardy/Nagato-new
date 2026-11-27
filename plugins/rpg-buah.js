@@ -1,5 +1,9 @@
+import { peekUser } from '../lib/user-service.js'
+
 let handler = async (m, { conn }) => {
-	let user = global.db.data.users[m.sender]
+	const snapshot = await peekUser(m.userJid, { withEntitlement: true })
+	if (!snapshot) return m.reply('User tidak ada di database.')
+	const { user } = snapshot
 	let text = `
 [ *GUDANG BUAH KAMU* ]
 

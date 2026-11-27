@@ -1,93 +1,70 @@
-let handler = async (m, { conn, args, usedPrefix, command }) => {
+import { transactUser } from '../lib/user-service.js'
+import { resolveUserJid } from '../lib/user-jid.js'
 
-  let nomor
+let handler = async (m, { conn, args = [], usedPrefix = '.', command = 'addprem' }) => {
+  const isAdd = /add|tambah|\+/.test(command)
+  const isDelete = /del|hapus|-/.test(command)
+  if (!isAdd && !isDelete) throw 'Perintah premium tidak dikenal.'
 
-  if (/add|tambah|\+/.test(command)) {
-    if (args.length < 2) throw `Contoh:\n${usedPrefix + command} 30 628xxxx`
-    nomor = args[1].replace(/[^0-9]/g, '')
+  const explicitTarget = m.quoted?.sender || m.mentionedJid?.[0]
+  const duration = isAdd ? args[0] : null
+  const targetInput = explicitTarget || (isAdd ? args[1] : args[0])
+  if (!targetInput || (isAdd && !duration)) {
+    throw `Contoh:\n${usedPrefix + command} ${isAdd ? '30 ' : ''}628xxxx`
   }
+  const who = await resolveUserJid(targetInput, conn)
+  if (!who) throw 'Nomor atau JID user tidak valid.'
 
-  if (/del|hapus|-/.test(command)) {
-    if (args.length < 1) throw `Contoh:\n${usedPrefix + command} 628xxxx`
-    nomor = args[0].replace(/[^0-9]/g, '')
-  }
-
-  if (!nomor || nomor.length < 10) throw 'Nomor tidak valid'
-  let who = nomor + '@s.whatsapp.net'
-
-  if (!global.db.data.users[who]) {
-    global.db.data.users[who] = {
-      name: await conn.getName(who) || 'Unknown',
-      limit: 10,
-      exp: 0,
-      level: 0,
-      register: false,
-      premium: false,
-      premiumTime: 0
+  let premiumUntil
+  let permanent = false
+  if (isAdd) {
+    if (String(duration).toLowerCase() === 'permanen') {
+      permanent = true
+      premiumUntil = Infinity
+    } else {
+      if (!/^[1-9]\d*$/.test(String(duration))) throw 'Durasi hanya menerima angka hari positif atau permanen.'
+      const days = Number(duration)
+      const durationMs = days * 86400000
+      if (!Number.isSafeInteger(days) || !Number.isSafeInteger(durationMs)) throw 'Durasi melewati batas bilangan aman.'
+      await transactUser(who, user => {
+        const now = Date.now()
+        const stored = user.premiumTime
+        const wasPermanent = stored === Infinity || (user.premium === true && stored === null)
+        const base = wasPermanent ? Infinity : Number.isSafeInteger(stored) && stored > now ? stored : now
+        const next = base + durationMs
+        if (next !== Infinity && (!Number.isSafeInteger(next) || !Number.isFinite(new Date(next).getTime()))) {
+          throw new Error('Waktu premium melewati batas aman.')
+        }
+        user.premium = true
+        user.premiumTime = next
+        premiumUntil = next
+      })
     }
-  }
-
-  let user = global.db.data.users[who]
-  let now = Date.now()
-
-  switch (true) {
-    case /add|tambah|\+/.test(command): {
-      let hari = args[0]
-
-      if (hari.toLowerCase() === 'permanen') {
+    if (permanent) {
+      await transactUser(who, user => {
         user.premium = true
         user.premiumTime = Infinity
-
-        let teks =
-`✅ *Success*
-
-👤 User : ${nomor}
-⭐ Status : Premium Permanen
-📅 Tanggal : ${new Date().toLocaleDateString()}`
-
-        await conn.sendMessage(m.chat, { text: teks, contextInfo: {} })
-        await conn.sendMessage(who, { text: teks, contextInfo: {} })
-      } else {
-        if (isNaN(hari)) throw `Hanya angka!`
-
-        let ms = 86400000 * parseInt(hari)
-
-        if (user.premiumTime && user.premiumTime > now) {
-          user.premiumTime += ms
-        } else {
-          user.premiumTime = now + ms
-        }
-
-        user.premium = true
-
-        let teks =
-`✅ *Success*
-
-👤 User : ${nomor}
-🕒 Durasi : ${hari} Hari
-📅 Berakhir : ${new Date(user.premiumTime).toLocaleDateString()}`
-
-        await conn.sendMessage(m.chat, { text: teks, contextInfo: {} })
-        await conn.sendMessage(who, { text: teks, contextInfo: {} })
-      }
-      break
+      })
     }
-
-    case /del|hapus|-/.test(command): {
+  } else {
+    await transactUser(who, user => {
       user.premium = false
       user.premiumTime = 0
-
-      let teks =
-`⚠️ *Success*
-
-👤 User : ${nomor}
-Status premium dihapus pada ${new Date().toLocaleDateString()}.`
-
-      await conn.sendMessage(m.chat, { text: teks, contextInfo: {} })
-      await conn.sendMessage(who, { text: teks, contextInfo: {} })
-      break
-    }
+    }, { createIfMissing: false }).then(user => {
+      if (!user) throw new Error('User not found.')
+    })
+    premiumUntil = 0
   }
+
+  const date = new Date().toLocaleDateString()
+  const text = isAdd
+    ? permanent
+      ? `✅ *Success*\n\n👤 User : ${who.split('@')[0]}\n⭐ Status : Premium Permanen\n📅 Tanggal : ${date}`
+      : `✅ *Success*\n\n👤 User : ${who.split('@')[0]}\n🕒 Durasi : ${duration} Hari\n📅 Berakhir : ${new Date(premiumUntil).toLocaleDateString()}`
+    : `⚠️ *Success*\n\n👤 User : ${who.split('@')[0]}\nStatus premium dihapus pada ${date}.`
+
+  await conn.sendMessage(m.chat, { text, contextInfo: {} })
+  await conn.sendMessage(who, { text, contextInfo: {} })
 }
 
 handler.help = ['addprem <hari> <nomor>', 'delprem <nomor>']

@@ -1,3 +1,5 @@
+import { transactUser } from '../lib/user-service.js';
+
 let handler = async (m, { text, command, conn }) => {
   try {
     let [jm, mnt] = text.split(':');
@@ -15,7 +17,8 @@ let handler = async (m, { text, command, conn }) => {
       return m.reply(`❗ Menit salah (0–59)\n\nContoh:\n.${command} 18:00`);
 
     // Dapatkan waktu sekarang dan target berdasarkan zona Asia/Jakarta
-    const now = new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Jakarta" }));
+    const requestedAt = new Date();
+    const now = new Date(requestedAt.toLocaleString("en-US", { timeZone: "Asia/Jakarta" }));
     const target = new Date(now);
     target.setHours(jm);
     target.setMinutes(mnt);
@@ -25,6 +28,10 @@ let handler = async (m, { text, command, conn }) => {
     if (target < now) target.setDate(now.getDate() + 1);
 
     const delay = target - now;
+
+    await transactUser(m.userJid, user => {
+      user.exp += randomNomor(20);
+    });
 
     m.reply(`⏰ Grup akan di${command === 'tutupjam' ? 'tutup' : 'buka'} pada ${jm.toString().padStart(2, '0')}:${mnt.toString().padStart(2, '0')} WIB.`);
 
@@ -40,9 +47,7 @@ let handler = async (m, { text, command, conn }) => {
       } catch (err) {
         console.error('Error update grup:', err);
       }
-    }, delay);
-
-    db.data.users[m.sender].exp += randomNomor(20);
+    }, Math.max(0, delay - (Date.now() - requestedAt)));
   } catch (err) {
     console.error('Handler error:', err);
     m.reply(`⚠️ Terjadi error: ${err.message}`);

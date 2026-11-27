@@ -1,6 +1,8 @@
-let handler = async (m, { conn }) => {
+import { transactUser } from '../lib/user-service.js'
 
-  let user = global.db.data.users[m.sender]
+let handler = async (m, { conn }) => {
+  let response
+  await transactUser(m.userJid, (user) => {
 
   user.lastmirror = user.lastmirror || 0
   user.healt = user.healt || 100
@@ -13,11 +15,13 @@ let handler = async (m, { conn }) => {
 
   if (now - user.lastmirror < cooldown) {
     let sisa = clockString(cooldown - (now - user.lastmirror))
-    return m.reply(`⏳ Dimensi Cermin belum stabil.\nCoba lagi dalam *${sisa}*`)
+    response = `⏳ Dimensi Cermin belum stabil.\nCoba lagi dalam *${sisa}*`
+    return { cancelled: true }
   }
 
   if (user.healt < 40) {
-    return m.reply('❤️ Health kamu terlalu rendah untuk masuk Mirror Dimension.')
+    response = '❤️ Health kamu terlalu rendah untuk masuk Mirror Dimension.'
+    return { cancelled: true }
   }
 
   let cloneHp = Math.max(60, user.healt + Math.floor(user.level * 8))
@@ -43,14 +47,15 @@ let handler = async (m, { conn }) => {
 
   if (user.healt <= 0) {
     user.healt = 15
-    return m.reply(`
+    response = `
 🪞 *MIRROR DIMENSION*
 
 Kamu kalah melawan bayangan sendiri...
 Health tersisa: 15
 
 Naikkan level & kumpulkan gear dulu ya~
-`.trim())
+`.trim()
+    return
   }
 
   let exp = rand(400, 900) + user.level * 60
@@ -65,7 +70,7 @@ Naikkan level & kumpulkan gear dulu ya~
     bonus = '\n🎟️ Bonus: +1 Limit'
   }
 
-  return m.reply(`
+  response = `
 🪞 *MIRROR DIMENSION CLEARED!*
 
 Kamu berhasil mengalahkan bayangan diri sendiri!
@@ -77,7 +82,9 @@ Health tersisa: ${user.healt}
 
 Ringkasan Pertarungan:
 ${log.join('\n')}
-`.trim())
+`.trim()
+  })
+  return m.reply(response)
 }
 
 handler.help = ['mirror']

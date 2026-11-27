@@ -1,3 +1,4 @@
+import { transactUser } from '../lib/user-service.js'
 import similarity from 'similarity'
 
 const threshold = 0.72
@@ -37,7 +38,9 @@ export async function before(m) {
         let jawaban = json.jawaban.toLowerCase().trim()
 
         if (m.text.toLowerCase() === jawaban) {
-            global.db.data.users[m.sender].exp += this.tebakmakanan[id][2]
+            await transactUser(m.userJid, (user) => {
+                user.exp += this.tebakmakanan[id][2]
+            })
             m.reply(`*Benar!*\n+${this.tebakmakanan[id][2]} XP`)
             clearTimeout(this.tebakmakanan[id][4])
             delete this.tebakmakanan[id]

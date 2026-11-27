@@ -10,6 +10,7 @@ jangan hapus wm ini banggg
 
 */
 import { areJidsSameUser } from 'baileys'
+import { listUsersSnapshot } from '../lib/user-service.js'
 
 Array.prototype.getRandom = function () {
   return this[Math.floor(Math.random() * this.length)]
@@ -25,7 +26,7 @@ const leaderboards = [
 leaderboards.sort((a,b)=>a.localeCompare(b))
 
 let handler = async (m, { conn, args, usedPrefix, command }) => {
-  let users = Object.entries(global.db.data.users).map(([jid, data]) => ({ ...data, jid }))
+  let users = await listUsersSnapshot()
 
   let type = (args[0] || '').toLowerCase()
   let list = leaderboards.filter(v => users.some(u => u[v] > 0))
@@ -44,7 +45,7 @@ ${usedPrefix + command} money
     .map(v => ({ jid: v.jid, val: v[type] || 0, name: v.registered ? v.name : conn.getName(v.jid) }))
     .sort((a,b)=> b.val - a.val)
 
-  let rank = sorted.findIndex(v => areJidsSameUser(v.jid, m.sender)) + 1
+  let rank = sorted.findIndex(v => areJidsSameUser(v.jid, m.userJid)) + 1
 
   let text = `
 🏆 Rank kamu: ${rank} dari ${sorted.length}

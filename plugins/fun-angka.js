@@ -1,3 +1,4 @@
+import { transactUser } from '../lib/user-service.js'
 let bonus = `${Math.floor(Math.random() * 300)}`.trim()
 
 let handler = async (m, { conn, command, text, args }) => {
@@ -16,7 +17,9 @@ Apakah Angkamu Dengan Aku Sama?
 
 +${bonus} XP!
 `.trim(), m)
-    global.db.data.users[m.sender].exp += bonus * 1
+    await transactUser(m.userJid, (user) => {
+        user.exp += bonus * 1
+    })
         } else {
       conn.reply(m.chat, `Pilih Angka 0 sampai 9 sayang!`, m)
     }

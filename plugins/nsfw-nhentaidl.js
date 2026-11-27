@@ -2,6 +2,7 @@ import axios from "axios"
 import PDFDocument from "pdfkit"
 import { extractImageThumb } from "baileys"
 import fetch from "node-fetch"
+import { peekUser } from '../lib/user-service.js'
 let handler = async(m, { conn, args, usedPrefix }) => {
 
 // Check if it's a group chat
@@ -10,8 +11,9 @@ if (m.isGroup && !global.db.data.chats[m.chat].nsfw) {
   }
 
   // Check user age
-  let user = global.db.data.users[m.sender].age;
-  if (user < 17) throw m.reply(`*sepertinya umur kamu di bawah 18thn!*`);
+  const snapshot = await peekUser(m.userJid, { withEntitlement: true });
+  if (!snapshot) return m.reply('User tidak ada di database.');
+  if (snapshot.user.age < 17) throw m.reply(`*sepertinya umur kamu di bawah 18thn!*`);
 
 let code = (args[0] || '').replace(/\D/g, '')
 if (!code) throw 'Input code' 

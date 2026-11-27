@@ -5,12 +5,13 @@ Instagram: https://instagram.com/tulisan.ku.id
 ini wm gw cok jan di hapus
 */
 
+import { transactUser } from '../lib/user-service.js';
+
 export async function before(m) {
     try {
         let id = m.chat;
         let timeout = 180000;
         let reward = randomInt(100, 80000);
-        let users = global.db.data.users[m.sender];
         let body = typeof m.text == 'string' ? m.text : false;
         this.bomb = this.bomb ? this.bomb : {};
         if (!this.bomb[id]) return !1
@@ -35,8 +36,10 @@ export async function before(m) {
                 teks += `Timeout : [ *${((timeout / 1000) / 60)} menit* ]\n`;
                 teks += `*Permainan selesai!*, kotak berisi bom terbuka : (- *${formatNumber(reward)}*)`;
 
-                this.reply(m.chat, teks, m).then(() => {
-                    users.exp < reward ? users.exp = 0 : users.exp -= reward;
+                await this.reply(m.chat, teks, m).then(async () => {
+                    await transactUser(m.userJid, (user) => {
+                        user.exp < reward ? user.exp = 0 : user.exp -= reward;
+                    });
                     clearTimeout(this.bomb[id][2]);
                     delete this.bomb[id];
                 });
@@ -56,8 +59,10 @@ export async function before(m) {
                     teks += `Timeout : [ *${((timeout / 1000) / 60)} menit* ]\n`;
                     teks += `*Permainan selesai!* kotak berisi bom tidak terbuka : (+ *${formatNumber(reward)}*)`;
 
-                    this.reply(m.chat, teks, m).then(() => {
-                        users.exp += reward;
+                    await this.reply(m.chat, teks, m).then(async () => {
+                        await transactUser(m.userJid, (user) => {
+                            user.exp += reward;
+                        });
                         clearTimeout(this.bomb[id][2]);
                         delete this.bomb[id];
                     });
@@ -70,7 +75,7 @@ export async function before(m) {
                     teks += `Timeout : [ *${((timeout / 1000) / 60)} menit* ]\n`;
                     teks += `Kotak berisi bom tidak terbuka : (+ *${formatNumber(reward)}*)`;
 
-                    this.relayMessage(m.chat, {
+                    await this.relayMessage(m.chat, {
                     protocolMessage: {
                         key: this.bomb[id][3],
                         type: 14,
@@ -78,8 +83,10 @@ export async function before(m) {
                             conversation: teks
                         }
                     }
-                }, {}).then(() => {
-                        users.exp += reward;
+                }, {}).then(async () => {
+                        await transactUser(m.userJid, (user) => {
+                            user.exp += reward;
+                        });
                     });
                 }
             }

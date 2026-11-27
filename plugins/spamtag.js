@@ -10,6 +10,8 @@ jangan hapus wm ini banggg
 
 */
 
+import { peekUser } from '../lib/user-service.js'
+
 const handler = async (m, { conn, text, args, participants }) => {
   try {
     if (!text) return m.reply('❌ Tag orangnya dulu bang, contoh: .spamtag @user')
@@ -17,11 +19,11 @@ const handler = async (m, { conn, text, args, participants }) => {
     const mention = m.mentionedJid && m.mentionedJid.length > 0 ? m.mentionedJid[0] : ''
     if (!mention) return m.reply('❌ Tag yang bener bang, harus pakai @user')
 
-    const ownerNumber = '6287823745178' 
-    const user = db.data.users[m.sender]
-    const isOwner = m.sender.includes(ownerNumber)
+    const snapshot = await peekUser(m.userJid, { withEntitlement: true })
+    if (!snapshot) return m.reply('User tidak ada di database.')
+    const { entitlement } = snapshot
 
-    const limit = isOwner ? 10 : user?.premium ? 5 : 3
+    const limit = entitlement === 'owner' ? 10 : entitlement ? 5 : 3
 
     for (let i = 0; i < limit; i++) {
       await delay(700)

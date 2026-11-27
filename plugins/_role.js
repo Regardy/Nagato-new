@@ -1,17 +1,24 @@
-import { canLevelUp } from '../lib/levelling.js';
+import { transactUser } from '../lib/user-service.js';
 
 let handler = (m) => m;
 
 handler.before = async function (m) {
-	let user = global.db.data.users[m.sender];
-	
-	// Gemboknya di mari cok, wajib ada
+	const user = await transactUser(m.userJid, user => {
+		const role = roleFor(user);
+		if (user.role === role) return { cancelled: true };
+		user.role = role;
+	}, { createIfMissing: false });
 	if (!user) return true;
 
-	let before = user.level * 1;
+	const before = user.level * 1;
+	if (user.autolevelup && before !== user.level) {
+		await m.reply(`Selamat, Kamu Telah Naik Level!\n\n• Level Up : *${before}* -> *${user.level}*`);
+	}
+	return true;
+};
 
-	let role =
-		user.level <= 2
+function roleFor(user) {
+	return user.level <= 2
 			? 'Newbie ㋡'
 			: user.level >= 2 && user.level <= 4
 				? 'Beginner 1 ⚊¹'
@@ -130,13 +137,6 @@ handler.before = async function (m) {
 																																																												: user.level >= 900 && user.level <= 1000
 																																																													? 'Demigod'
 																																																													: ' 𖤐 G O D 𖤐';
-	user.role = role;
-
-	if (user.autolevelup && before !== user.level) {
-		m.reply(`Selamat, Kamu Telah Naik Level!\n\n• Level Up : *${before}* -> *${user.level}*`);
-	}
-
-	return true;
-};
+}
 
 export default handler;

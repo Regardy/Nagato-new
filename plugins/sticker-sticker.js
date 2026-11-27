@@ -1,4 +1,4 @@
-import { sticker, addExif } from '../lib/sticker.js'
+import { sticker, addExif, isWebp } from '../lib/sticker.js'
 import uploadFile from '../lib/uploadFile.js'
 import { Sticker } from 'wa-sticker-formatter'
 import * as Jimp from 'jimp';
@@ -67,7 +67,9 @@ let handler = async (m, { conn, args, usedPrefix, command }) => {
       
       let stiker = false
       try {
-        stiker = await addExif(img, packname, author)
+        stiker = isWebp(img)
+          ? await addExif(img, packname, author)
+          : await createSticker(img, false, packname, author)
       } catch (e) {
         console.error(e)
       } finally {

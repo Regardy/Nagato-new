@@ -1,6 +1,8 @@
-let handler = async (m, { conn, args }) => {
+import { transactUser } from '../lib/user-service.js'
 
-  let user = global.db.data.users[m.sender]
+let handler = async (m, { conn, args }) => {
+  let response
+  await transactUser(m.userJid, (user) => {
 
   user.dailyQuest = user.dailyQuest || {}
   user.lastDailyQuest = user.lastDailyQuest || 0
@@ -21,7 +23,7 @@ let handler = async (m, { conn, args }) => {
   let q = user.dailyQuest
 
   if (!args[0]) {
-    return m.reply(`
+    response = `
 📜 *DAILY QUEST — HARI INI*
 
 1. 🔧 Kerja 2x
@@ -40,14 +42,19 @@ Reward:
 
 Ketik:
 .quest claim
-`.trim())
+`.trim()
+    return
   }
 
   if (args[0] === 'claim') {
-    if (q.done) return m.reply('❌ Quest hari ini sudah kamu klaim.')
+    if (q.done) {
+      response = '❌ Quest hari ini sudah kamu klaim.'
+      return { cancelled: true }
+    }
 
     if (q.work < 2 || q.hunt < 2 || q.mancing < 1) {
-      return m.reply('❌ Quest belum selesai semua.')
+      response = '❌ Quest belum selesai semua.'
+      return { cancelled: true }
     }
 
     q.done = true
@@ -64,17 +71,21 @@ Ketik:
       bonus = '\n🎟️ Bonus: +1 Limit'
     }
 
-    return m.reply(`
+    response = `
 🎉 *QUEST HARIAN SELESAI!*
 
 ✨ +${exp} EXP
 💰 +${money} Money${bonus}
 
 Besok datang lagi ya~
-`.trim())
+`.trim()
+    return
   }
 
-  return m.reply('Gunakan:\n.quest\n.quest claim')
+  response = 'Gunakan:\n.quest\n.quest claim'
+  return { cancelled: true }
+  })
+  return m.reply(response)
 }
 
 handler.help = ['quest', 'quest claim']

@@ -1,4 +1,5 @@
 import fetch from 'node-fetch'
+import { peekUser } from '../lib/user-service.js'
 
 let handler = async (m, { conn, usedPrefix, command, text, args }) => {
   // Check if it's a group chat
@@ -7,8 +8,9 @@ let handler = async (m, { conn, usedPrefix, command, text, args }) => {
   }
 
   // Check user age
-  let user = global.db.data.users[m.sender].age;
-  if (user < 17) throw m.reply(`*sepertinya umur kamu di bawah 18thn!*`);
+  const snapshot = await peekUser(m.userJid, { withEntitlement: true });
+  if (!snapshot) return m.reply('User tidak ada di database.');
+  if (snapshot.user.age < 17) throw m.reply(`*sepertinya umur kamu di bawah 18thn!*`);
 
   if (!args[0]) throw `select tag:\nblowjob\nneko\ntrap\nwaifu`;
 

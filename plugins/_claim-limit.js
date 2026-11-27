@@ -1,24 +1,29 @@
+import { transactUser } from '../lib/user-service.js'
+
 const rewards = {
   limit: 10,
 }
 const cooldown = 86400000
 let handler = async (m,{ conn} ) => {
-  let user = global.db.data.users[m.sender]
-
-  if (user.role === 'Free user' && user.limit >= 20) {
+  let text = ''
+  const user = await transactUser(m.userJid, (user) => {
+    if (user.role === 'Free user' && user.limit >= 20) return { cancelled: true, reason: 'ROLE_CAP' }
+    const now = Date.now()
+    if (now - user.lastclaim < cooldown) return { cancelled: true, reason: 'COOLDOWN' }
+    for (let reward of Object.keys(rewards)) {
+      if (!(reward in user)) continue
+      user[reward] += rewards[reward]
+      text += `*+${rewards[reward]}* ${reward}\n`
+    }
+    user.lastclaim = now
+  })
+  if (user.cancelled && user.reason === 'ROLE_CAP') {
     conn.reply(m.chat, 'Free user only have 20 Limit max', m)
     return
   }
 
-  if (new Date - user.lastclaim < cooldown) throw `You have already claimed this daily limit!, wait for *${((user.lastclaim + cooldown) - new Date()).toTimeString()}*`
-  let text = ''
-  for (let reward of Object.keys(rewards)) {
-    if (!(reward in user)) continue
-    user[reward] += rewards[reward]
-    text += `*+${rewards[reward]}* ${reward}\n`
-  }
+  if (user.cancelled) throw `You have already claimed this daily limit!, wait for *${new Date((user.lastclaim + cooldown) - new Date()).toTimeString()}*`
   conn.reply(m.chat, text.trim(), m)
-  user.lastclaim = new Date * 1
 }
 handler.help = ['claimlimit']
 handler.command = /^(claimlimit)$/i

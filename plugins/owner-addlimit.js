@@ -1,29 +1,28 @@
-let handler = async (m, { conn, text }) => {
-  if (!text) throw 'Format:\n.addlimit @user 1000\n.addlimit 628xxxx 1000'
+import { addLimit } from '../lib/user-service.js'
+import { resolveUserJid } from '../lib/user-jid.js'
 
-  let users = global.db.data.users
-  let args = text.trim().split(/\s+/)
-  let jumlah = parseInt(args[1]) || 1000
-  let who
-
-  if (m.quoted) {
-    who = m.quoted.sender
-  } else if (m.mentionedJid && m.mentionedJid.length) {
-    who = m.mentionedJid[0]
-  } else if (args[0].match(/^\d{5,}$/)) {
-    who = args[0].replace(/\D/g, '') + '@s.whatsapp.net'
-  }
-
+let handler = async (m, { conn, text = '' }) => {
+  const args = text.trim().split(/\s+/).filter(Boolean)
+  const quotedJid = m.quoted?.sender
+  const mentionedJid = m.mentionedJid?.[0]
+  const explicitTarget = quotedJid || mentionedJid
+  const targetInput = explicitTarget || args[0]
+  const amountArgs = mentionedJid
+    ? args.filter(value => value.replace(/^@/, '') !== String(mentionedJid).split('@')[0])
+    : args
+  const amountInput = quotedJid ? args[0] : mentionedJid ? amountArgs[0] : args[1]
+  const who = await resolveUserJid(targetInput, conn)
   if (!who) throw 'Tag, reply, atau masukkan nomor user!'
 
-  if (!users[who]) users[who] = { limit: 0 }
-  users[who].limit += jumlah
+  const amount = amountInput == null ? 1000 : (/^[1-9]\d*$/.test(amountInput) ? Number(amountInput) : NaN)
+  if (!Number.isSafeInteger(amount) || amount <= 0) throw 'Jumlah limit harus berupa bilangan bulat positif yang aman.'
 
-  conn.reply(
+  await addLimit(who, amount)
+  await conn.reply(
     m.chat,
-    `✅ *DONE*\n\n👤 User: @${who.split('@')[0]}\n➕ Limit: +${jumlah}`,
+    `✅ *DONE*\n\n👤 User: @${who.split('@')[0]}\n➕ Limit: +${amount}`,
     m,
-    { mentions: [who] }
+    { mentions: [who] },
   )
 }
 

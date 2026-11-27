@@ -1,7 +1,9 @@
 import { xpRange } from '../lib/levelling.js'
+import { peekUser } from '../lib/user-service.js'
 
 let handler = async (m, { conn }) => {
-  let user = global.db.data.users[m.sender]
+  const snapshot = await peekUser(m.userJid, { withEntitlement: true })
+  const user = snapshot?.user
 
   if (!user?.rpg) return m.reply('⚠️ Kamu belum memulai RPG. Ketik .mulai untuk memulai.')
 

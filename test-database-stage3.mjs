@@ -77,24 +77,29 @@ async function fixture({ users = {}, plugins = {}, owner = [], write, now } = {}
   synthetic('fs', { watchFile: () => {}, unwatchFile: () => {} })
   synthetic('chalk', { default: { redBright: value => value } })
   synthetic('./lib/print.js', { default: async () => {} })
-  async function load(name) {
+  async function load(name, parentFilename = null) {
     if (modules.has(name)) return modules.get(name)
-    const filename = path.join(root, name.split('?')[0])
+    const request = name.split('?')[0]
+    const filename = path.isAbsolute(request)
+      ? request
+      : path.resolve(parentFilename ? path.dirname(parentFilename) : root, request)
+    const cacheKey = `file://${filename}`
+    if (modules.has(cacheKey)) return modules.get(cacheKey)
     const module = new SourceTextModule(readFileSync(filename, 'utf8'), {
       context, identifier: pathToFileURL(filename).href,
       initializeImportMeta(meta) { meta.url = pathToFileURL(filename).href },
       async importModuleDynamically(specifier) {
-        const dependency = await load(specifier.split('?')[0])
+        const dependency = await load(specifier.split('?')[0], filename)
         if (dependency.status === 'unlinked') await dependency.link(linker)
         if (dependency.status === 'linked') await dependency.evaluate()
         return dependency
       }
     })
-    modules.set(name, module)
+    modules.set(cacheKey, module)
     await module.link(linker)
     return module
   }
-  const linker = specifier => load(specifier)
+  const linker = (specifier, referencingModule) => load(specifier, fileURLToPath(referencingModule.identifier))
   const handlerModule = await load('./handler.js')
   await handlerModule.evaluate()
   const serviceModule = await load('./lib/user-service.js')

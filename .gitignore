@@ -1,4 +1,13 @@
 node_modules/
-sessions/
+.env
+.env.*
+!.env.example
+session/
+*session*/
+creds.json
+database.json
+*.bak
 tmp/
+.hermes/
+sessions/
 *.log

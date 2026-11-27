@@ -1,5 +1,9 @@
+import { peekUser } from '../lib/user-service.js'
+
 let handler = async (m, { conn }) => {
-  let user = global.db.data.users[m.sender]
+  const snapshot = await peekUser(m.userJid, { withEntitlement: true })
+  if (!snapshot) return m.reply('Data pengguna tidak ditemukan.')
+  const { user } = snapshot
   const fix = (v, d = 0) => (v == null ? d : v)
 
   let health = fix(user.health)

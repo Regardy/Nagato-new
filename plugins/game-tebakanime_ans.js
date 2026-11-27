@@ -1,3 +1,4 @@
+import { transactUser } from '../lib/user-service.js'
 import similarity from 'similarity';
 const threshold = 0.72;
 
@@ -20,7 +21,9 @@ handler.before = async function (m) {
 
         // Menyemak jawaban pengguna
         if (m.text.toLowerCase() === json.jawaban.toLowerCase()) {
-            global.db.data.users[m.sender].exp += this.tebakanime[id][2];
+            await transactUser(m.userJid, (user) => {
+                user.exp += this.tebakanime[id][2];
+            })
             await this.reply(m.chat, `*🎉Benar!* 💥+${this.tebakanime[id][2]} XP`, m);
             clearTimeout(this.tebakanime[id][3]);
             delete this.tebakanime[id];

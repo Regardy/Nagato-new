@@ -1,8 +1,10 @@
-let handler = async (m) => {
-    let who = m.sender;
-    const user = global.db.data.users[who];
+import { peekUser } from '../lib/user-service.js';
 
-    if (!user.tiktok || !user.tiktok.username) {
+let handler = async (m) => {
+    const snapshot = await peekUser(m.userJid, { withEntitlement: true });
+    const user = snapshot?.user;
+
+    if (!user?.tiktok?.username) {
         return m.reply('❌ Anda belum memiliki akun TikTok! Gunakan perintah *.creatett <username>* untuk membuat akun.');
     }
 

@@ -1,36 +1,38 @@
+import { transactUser } from '../lib/user-service.js';
+
 let handler = async (m, { conn, text, usedPrefix, command }) => {
-  const user = global.db.data.users[m.sender];
-  
-  db.data.redeem = db.data.redeem || { code: '', limit: 0, exp: 0, money: 0, expired: 0 };
-  
-  
-  if (db.data.redeem.expired && Date.now() > db.data.redeem.expired) {
+  let activeRedeem, remainingTimeString;
+  const user = await transactUser(m.userJid, (user) => {
+    activeRedeem = { ...(db.data.redeem || { code: '', limit: 0, exp: 0, money: 0, expired: 0 }) };
+    const currentTime = Date.now();
+    if (activeRedeem.expired && currentTime > activeRedeem.expired) return { cancelled: true, reason: 'EXPIRED' };
+    const lastDeliveryTime = user.lastredeem || 0;
+    const timeDiff = currentTime - lastDeliveryTime;
+    if (timeDiff < 300000) {
+      remainingTimeString = clockString(300000 - timeDiff);
+      return { cancelled: true, reason: 'COOLDOWN' };
+    }
+    if (!text) return { cancelled: true, reason: 'EMPTY_CODE' };
+    if (text.trim() !== activeRedeem.code) return { cancelled: true, reason: 'INVALID_CODE' };
+    user.limit = (user.limit || 0) + activeRedeem.limit;
+    user.exp = (user.exp || 0) + activeRedeem.exp;
+    user.money = (user.money || 0) + activeRedeem.money;
+    user.lastredeem = currentTime;
+  });
+
+  if (user.cancelled && user.reason === 'EXPIRED') {
     m.reply('❌ *[ REDEEM CODE EXPIRED ]*\nMaaf, kode redeem ini sudah hangus/melewati batas waktu.');
     return;
   }
   
-  const lastDeliveryTime = user.lastredeem || 0;
-  const currentTime = new Date().getTime();
-  const timeDiff = currentTime - lastDeliveryTime;
-  
-  if (timeDiff < 300000) { 
-    const remainingTime = 300000 - timeDiff;
-    const remainingTimeString = clockString(remainingTime);
+  if (user.cancelled && user.reason === 'COOLDOWN') {
     conn.reply(m.chat, `‼️ You have claimed a redeem code recently. Wait for: ${remainingTimeString}`, m);
     return;
   }
   
-  if (!text) throw `*• Example:* .claimredeem ${db.data.redeem.code || 'KODE'}`;
+  if (user.cancelled && user.reason === 'EMPTY_CODE') throw `*• Example:* .claimredeem ${activeRedeem.code || 'KODE'}`;
   
-  let activeRedeem = db.data.redeem;
-  
-  if (text.trim() === activeRedeem.code) {
-    user.limit = (user.limit || 0) + activeRedeem.limit;
-    user.exp = (user.exp || 0) + activeRedeem.exp;
-    user.money = (user.money || 0) + activeRedeem.money;
-    
-    user.lastredeem = Date.now(); 
-    
+  if (!user.cancelled) {
     m.reply(`🎉 *Congratulations!* You successfully claimed the redeem code.\n\n` +
             `*You Got:* \n` +
             `- 🎫 Limit: +${activeRedeem.limit}\n` +

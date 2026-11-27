@@ -8,51 +8,37 @@
 import { createHash } from 'crypto'
 import moment from 'moment-timezone'
 import fs from 'fs'
+import { transactUser } from '../lib/user-service.js'
 
 let Reg = /^([\w\s]+),(\d{1,3})$/i
 
 let handler = async function (m, { text, usedPrefix, command, conn }) {
-  // ========================================================
-  // 🔓 SINKRONISASI JID UTAMA (ANTI BUG LID & RE-MAPPING)
-  // ========================================================
-  let JID_USER = m.sender
-  if (m.sender && (m.sender.endsWith('@lid') || m.sender.startsWith('1735'))) {
-    const resolved = await conn.findUserId(m.sender).catch(() => null)
-    if (resolved && resolved.phoneNumber) {
-      JID_USER = resolved.phoneNumber.split('@')[0] + '@s.whatsapp.net'
+  const sn = createHash('md5').update(m.userJid).digest('hex')
+  let rejection
+  const user = await transactUser(m.userJid, (user) => {
+    if (user.registered) {
+      rejection = 'registered'
+      return { cancelled: true }
     }
-  }
 
-  // Ambil database user berdasarkan JID_USER yang sudah bersih
-  let user = global.db.data.users[JID_USER]
-  if (!user) {
-    global.db.data.users[JID_USER] = { premiumTime: 0, limit: 10, lastWarn: 0, level: 0, exp: 0, role: 'Newbie' }
-    user = global.db.data.users[JID_USER]
-  }
+    const match = Reg.exec(text)
+    const [, name, ageStr] = match || []
+    const age = parseInt(ageStr)
 
-  // Generate Serial Number (SN) menggunakan JID_USER yang sudah valid
-  let sn = createHash('md5').update(JID_USER).digest('hex')
+    if (!match) rejection = `Ketik dengan format:\n\n*${usedPrefix + command} namamu,umurmu*\n\nContoh:\n*${usedPrefix + command} hilman,18*`
+    else if (!name || !age) rejection = '*Nama atau umur tidak valid!*'
+    else if (name.length > 100) rejection = 'Nama maksimal 100 karakter.'
+    else if (age < 5 || age > 100) rejection = 'Umur harus antara 5 - 100 tahun.'
+    if (rejection) return { cancelled: true }
 
-  // 1. CEK APAKAH USER SUDAH TERDAFTAR
-  if (user.registered) throw `❗ Kamu sudah terdaftar!\n\nMau daftar ulang?\nKetik:\n*${usedPrefix}unreg ${sn}*`
+    user.name = name.trim()
+    user.age = age
+    user.regTime = +new Date()
+    user.registered = true
+  })
 
-  // 2. VALIDASI FORMAT REGISTRASI
-  if (!Reg.test(text)) {
-    return m.reply(`Ketik dengan format:\n\n*${usedPrefix + command} namamu,umurmu*\n\nContoh:\n*${usedPrefix + command} hilman,18*`)
-  }
-
-  let [_, name, ageStr] = text.match(Reg)
-  let age = parseInt(ageStr)
-
-  if (!name || !age) return m.reply('*Nama atau umur tidak valid!*')
-  if (name.length > 100) return m.reply('Nama maksimal 100 karakter.')
-  if (age < 5 || age > 100) return m.reply('Umur harus antara 5 - 100 tahun.')
-
-  // 3. SIMPAN DATA KE DATABASE UTAMA
-  user.name = name.trim()
-  user.age = age
-  user.regTime = +new Date()
-  user.registered = true
+  if (rejection === 'registered') throw `❗ Kamu sudah terdaftar!\n\nMau daftar ulang?\nKetik:\n*${usedPrefix}unreg ${sn}*`
+  if (rejection) return m.reply(rejection)
 
   // 4. ATUR WAKTU DAN TANGGAL BERHASIL
   let d = new Date(new Date() + 3600000)

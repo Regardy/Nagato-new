@@ -1,20 +1,28 @@
 import fs from "fs"
+import { peekUser } from '../lib/user-service.js'
 
 const handler = async (m, { conn }) => {
-  const who = m.mentionedJid && m.mentionedJid[0]
-    ? m.mentionedJid[0]
-    : m.fromMe
-      ? conn.user.jid
-      : m.sender
-
-  const user = global.db.data.users[who]
-  if (!user) return m.reply(`User ${who} not in database`)
+  const mention = m.mentionedJid?.[0]
+  const who = mention || (m.fromMe ? conn.user.jid : m.sender)
+  // Resolve only the database key; leave the mention and quoted message untouched.
+  const targetJid = mention && conn.decodeJid(mention)
+  const isSelf = !mention || targetJid === m.sender
+  let userJid = isSelf ? m.userJid : targetJid
+  if (!isSelf && /^\d+@lid$/.test(userJid || '')) {
+    const resolved = await conn.findUserId(userJid).catch(() => null)
+    const phoneNumber = conn.decodeJid(resolved?.phoneNumber)
+    if (/^\d+@s\.whatsapp\.net$/.test(phoneNumber || '')) userJid = phoneNumber
+  }
+  const snapshot = /^\d+@(s\.whatsapp\.net|lid)$/.test(userJid || '')
+    ? await peekUser(userJid, { withEntitlement: true })
+    : null
+  if (!snapshot) return m.reply(`User ${who} not in database`)
+  const { user, entitlement } = snapshot
 
   const devs = global.owner.filter(([_, __, isDev]) => isDev).map(([num]) => num.replace(/\D/g, '') + '@s.whatsapp.net')
-  const owners = global.owner.filter(([_, __, isDev]) => !isDev).map(([num]) => num.replace(/\D/g, '') + '@s.whatsapp.net')
-  const isMods = devs.includes(who)
-  const isOwner = m.fromMe || isMods || [conn.decodeJid(conn.user.id), ...owners].includes(who)
-  const isPrems = isOwner || (new Date() - user.premiumTime < 0)
+  const isMods = devs.includes(userJid)
+  const isOwner = entitlement === 'owner'
+  const isPrems = Boolean(entitlement)
 
   const caption = `
 ▧「 *BANK INFO* 」
