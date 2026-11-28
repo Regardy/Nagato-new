@@ -10,8 +10,10 @@
   [ https://gist.github.com/ZenzzXD/d6223d6e9ead8f013be12c75754c00e9 ]
   [ https://whatsapp.com/channel/0029Vap84RE8KMqfYnd0V41A/3420 ]
   ✺ Scrape Maker : [ Zenz ]
-  ✺ Note    : Only Video download
+  ✺ Note    : Video and photo/album download
 */
+
+import { load } from 'cheerio';
 
 let handler = async (m, { conn, text, usedPrefix, command }) => {
     try {
@@ -43,22 +45,43 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
         const html = json?.data;
 
         if (!html) {
-            return m.reply('*Gagal mengambil data video 🍂*');
+            return m.reply('*Gagal mengambil data media 🍂*');
         }
 
-        const title = html.match(/<h3>(.*?)<\/h3>/)?.[1]?.trim() || 'Twitter Video';
+        const title = html.match(/<h3>(.*?)<\/h3>/)?.[1]?.trim() || 'Twitter Media';
         const duration = html.match(/<p>(\d+:\d+)<\/p>/)?.[1] || '-';
         const thumbnail = html.match(/<img src="([^"]+)"/)?.[1];
 
-        const mp4 = [...html.matchAll(/href="(https:\/\/dl\.snapcdn\.app\/get\?token=[^"]+)".*?MP4\s*\(([^)]+)\)/g)]
-            .map(v => ({
-                quality: v[2],
-                url: v[1]
-            }));
+        const $ = load(html);
+        const links = $('a[href]').toArray();
+        const images = [...new Set(links
+            .filter(link => /^(?:unduh|download)\s+(?:gambar|foto|images?|photos?)\b/i.test($(link).text().trim()))
+            .map(link => $(link).attr('href'))
+            .filter(url => /^https:\/\//i.test(url)))];
 
-        if (!mp4.length) {
-            return m.reply('*Video tidak ditemukan 🍂*');
+        const mp4 = links
+            .map(link => ({
+                quality: $(link).text().match(/\bMP4\s*\(([^)]+)\)/i)?.[1],
+                url: $(link).attr('href')
+            }))
+            .filter(media => media.quality && /^https:\/\/dl\.snapcdn\.app\/get\?token=/i.test(media.url));
+
+        if (!mp4.length && !images.length) {
+            return m.reply('*Video atau gambar tidak ditemukan 🍂*');
         }
+
+        for (const [index, url] of images.entries()) {
+            await conn.sendMessage(
+                m.chat,
+                {
+                    image: { url },
+                    caption: `*🐦 Twitter Downloader*\n\n*📌 Judul:* ${title}\n*🖼️ Gambar:* ${index + 1} / ${images.length}`
+                },
+                { quoted: m }
+            );
+        }
+
+        if (!mp4.length) return;
 
         const best = mp4[0];
 
@@ -78,7 +101,7 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
         );
 
     } catch (e) {
-        await m.reply(`*Terjadi kesalahan saat memproses video 🍂*\n\n${e.message}`);
+        await m.reply(`*Terjadi kesalahan saat memproses media 🍂*\n\n${e.message}`);
     } finally {
         await conn.sendMessage(m.chat, { react: { text: '', key: m.key } });
     }
@@ -86,7 +109,7 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
 
 handler.help = ['twitter'];
 handler.tags = ['downloader'];
-handler.command = /^(twitter|tw|xdl)$/i;
+handler.command = /^(twitter|tw|xdl|x)$/i;
 handler.limit = true;
 handler.register = false; // true kan jika ada fitur register atau daftar di bot mu.
 

@@ -406,6 +406,63 @@ test('R7: actual _antierror recovery runs once before balance validation regardl
   }
 })
 
+test('EXP recovery repairs legacy values before transactional hooks and commands', async () => {
+  for (const [exp, expected] of [
+    [12.75, 12], ['12.75', 12], [' 42 ', 42], [-4.5, 0],
+    [null, 0], [undefined, 0], [NaN, 0], [Infinity, 0], [-Infinity, 0],
+    ['', 0], ['broken', 0], [true, 0], [{}, 0],
+  ]) {
+    let calls = 0
+    const plugins = {}
+    const f = await fixture({ users: { [jid]: {
+      exp, limit: 10, money: 50, bank: 20, extension: { keep: true },
+    } }, plugins })
+    const probe = command(async () => {
+      const user = await f.service.transactUser(jid, user => { user.exp += 5 })
+      assert.equal(user.exp, expected + 5)
+      calls++
+    })
+    plugins['probe.js'] = probe // Recovery must run first despite insertion order.
+    await f.loadPlugin('_antierror.js')
+    await f.dispatch(f.message())
+    assert.equal(calls, 1, `legacy EXP ${String(exp)} must not block the command`)
+    assert.equal(f.logs.some(args => args.some(value => value?.code === 'INVALID_BALANCE')), false)
+    const user = f.db.data.users[jid]
+    assert.ok(Number.isSafeInteger(user.exp) && user.exp >= expected + 5)
+    assert.equal(user.limit, 10)
+    assert.equal(user.money, 50)
+    assert.equal(user.bank, 20)
+    assert.equal(user.extension.keep, true)
+  }
+})
+
+test('dispatcher EXP awards saturate at the safe integer boundary across repeated messages', async () => {
+  for (const exp of [Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER - 1]) {
+    let calls = 0
+    const plugins = {}
+    const f = await fixture({ users: { [jid]: { exp, limit: 10 } }, plugins })
+    plugins['probe.js'] = command(async () => {
+      await f.service.transactUser(jid, user => { user.role = 'checked' })
+      calls++
+    })
+    for (let count = 0; count < 3; count++) {
+      await f.dispatch(f.message())
+      assert.equal(f.db.data.users[jid].exp, Number.MAX_SAFE_INTEGER)
+    }
+    assert.equal(calls, 3)
+    assert.equal(f.logs.some(args => args.some(value => value?.code === 'INVALID_BALANCE')), false)
+  }
+})
+
+test('dispatcher ignores invalid EXP awards rather than persisting fractional or negative balances', async () => {
+  for (const reward of [-100, 1.5, NaN, Infinity, '12', Number.MAX_SAFE_INTEGER + 1]) {
+    const probe = command(async m => { m.exp = reward })
+    const f = await fixture({ users: { [jid]: { exp: 12, limit: 10 } }, plugins: { 'probe.js': probe } })
+    await f.dispatch(f.message())
+    assert.equal(f.db.data.users[jid].exp, 12)
+  }
+})
+
 test('R8: premium-only commands cannot use cached permission when premium expires at admission', async () => {
   for (const cost of [0, 1]) {
     let time = 1000

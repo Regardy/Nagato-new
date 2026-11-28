@@ -176,6 +176,37 @@ test('_antierror mutates only m.userJid and clamps balance fields to safe intege
   assert.equal(db.writes, 1)
 })
 
+test('_antierror EXP repair rolls back on failed persistence and can retry', async () => {
+  const jid = '6281234567890@s.whatsapp.net'
+  const db = installGlobalDb({ [jid]: {
+    exp: '12.75', money: 7, bank: 3, limit: 5, extension: { keep: true },
+  } })
+  const before = structuredClone(db.data.users[jid])
+  const originalWrite = db.write
+  db.write = async () => { throw new Error('EXP persist failure') }
+  await assert.rejects(antierror.all(message({ userJid: jid })), /EXP persist failure/)
+  assert.deepEqual(db.data.users[jid], before)
+  db.write = originalWrite
+  await antierror.all(message({ userJid: jid }))
+  assert.equal(db.data.users[jid].exp, 12)
+  assert.equal(db.data.users[jid].limit, 5)
+  assert.equal(db.data.users[jid].extension.keep, true)
+  assert.equal(db.writes, 1)
+})
+
+test('_antierror EXP repair never recreates a missing account or ignores corrupt quota', async () => {
+  const jid = '6281234567890@s.whatsapp.net'
+  const db = installGlobalDb()
+  await antierror.all(message({ userJid: jid }))
+  assert.equal(Object.hasOwn(db.data.users, jid), false)
+  assert.equal(db.writes, 0)
+  db.data.users[jid] = { exp: null, limit: NaN, money: 7, bank: 3 }
+  await assert.rejects(antierror.all(message({ userJid: jid })), error => error.code === 'INVALID_BALANCE')
+  assert.equal(db.data.users[jid].exp, null)
+  assert.ok(Number.isNaN(db.data.users[jid].limit))
+  assert.equal(db.writes, 0)
+})
+
 test('_premium expires the account atomically at the expiry boundary but keeps Infinity permanent', async () => {
   const pn = '6281234567890@s.whatsapp.net'
   const expiredAt = 1700

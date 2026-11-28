@@ -447,8 +447,10 @@ async function handleMessage(chatUpdate) {
 		let user, stats = global.db.data.stats;
 		if (m) {
 			if (userInitialized && (user = global.db.data.users[JID_USER]) &&
-				Number.isFinite(user.exp) && Number.isFinite(m.exp) && Number.isFinite(user.exp + m.exp)) {
-				user.exp += m.exp;
+				Number.isSafeInteger(user.exp) && user.exp >= 0 &&
+				Number.isSafeInteger(m.exp) && m.exp >= 0) {
+				// Do not re-poison EXP after recovery with an overflowing reward.
+				user.exp += Math.min(m.exp, Number.MAX_SAFE_INTEGER - user.exp);
 			}
 
 			let stat;
