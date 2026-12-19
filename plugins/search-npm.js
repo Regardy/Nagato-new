@@ -8,31 +8,36 @@ let handler = async (m, { conn, text, usedPrefix }) => {
   }
 
   try {
-    const { data } = await axios.get(
-      `https://manzxy.my.id/search/npm?q=${encodeURIComponent(text)}`
-    )
+    const { data } = await axios.get('https://registry.npmjs.org/-/v1/search', {
+      params: { text, size: 8 },
+      headers: { 'User-Agent': 'Mozilla/5.0' },
+      timeout: 20000
+    })
 
-    if (!data?.status || !data.result?.length) {
+    const objects = data?.objects || []
+    if (!objects.length) {
       return m.reply('❌ Package tidak ditemukan')
     }
 
-    const list = data.result.slice(0, 8) // ambil 8 teratas
-
     let caption = `📦 *NPM SEARCH*\n`
     caption += `🔍 Query: *${text}*\n`
-    caption += `📊 Total: *${data.result.length} package*\n\n`
+    caption += `📊 Total: *${data.total ?? objects.length} package*\n\n`
 
-    for (let i = 0; i < list.length; i++) {
-      const v = list[i]
+    objects.forEach((obj, i) => {
+      const p = obj.package || {}
+      const author = p.author?.name || p.publisher?.username || p.author || '-'
+      const weekly = obj.downloads?.weekly ?? obj.downloads?.monthly ?? '-'
+      const date = p.date || obj.updated
+      const npmLink = p.links?.npm || `https://www.npmjs.com/package/${p.name}`
       caption +=
-`*${i + 1}. ${v.title}*
-👤 Author   : ${v.author || '-'}
-⬇️ Download : ${v.download.weekly} / minggu
-📅 Update   : ${new Date(v.update).toLocaleDateString()}
-🌐 NPM      : ${v.links?.npm || '-'}
+`*${i + 1}. ${p.name}*
+👤 Author   : ${author}
+⬇️ Download : ${weekly} / minggu
+📅 Update   : ${date ? new Date(date).toLocaleDateString('id-ID') : '-'}
+🌐 NPM      : ${npmLink}
 
 `
-    }
+    })
 
     await conn.sendMessage(
       m.chat,

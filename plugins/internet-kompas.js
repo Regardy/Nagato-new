@@ -1,20 +1,28 @@
 import fetch from 'node-fetch'
+import * as cheerio from 'cheerio'
+
+const RSS_URL = 'https://news.google.com/rss/search?q=site%3Akompas.com&hl=id&gl=ID&ceid=ID:id'
 
 let handler = async (m, { conn }) => {
-  let url = 'https://api.zenitsu.web.id/api/berita/kompas'
-
-  let res = await fetch(url)
+  let res = await fetch(RSS_URL, { headers: { 'User-Agent': 'Mozilla/5.0' } })
   if (!res.ok) throw 'Gagal mengambil data berita.'
 
-  let json = await res.json()
-  if (!json.results || !json.results.length) throw 'Berita tidak tersedia.'
+  const $ = cheerio.load(await res.text(), { xmlMode: true })
+  const items = $('item').slice(0, 10).toArray()
+
+  if (!items.length) throw 'Berita tidak tersedia.'
 
   let teks = `✦「 BERITA KOMPAS TERBARU 」✦\n\n`
 
-  json.results.slice(0, 10).forEach((v, i) => {
-    teks += `${i + 1}. ${v.title}\n`
-    teks += `   📌 ${v.category} | 🗓 ${v.date}\n`
-    teks += `   🔗 ${v.link}\n\n`
+  items.forEach((el, i) => {
+    const item = $(el)
+    const title = item.find('title').text().replace(/\s*-\s*Kompas\.com\s*$/i, '').trim()
+    const link = item.find('link').text().trim()
+    const pubDate = item.find('pubDate').text()
+    const date = pubDate ? new Date(pubDate).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' }) : '-'
+    teks += `${i + 1}. ${title}\n`
+    teks += `   📌 Kompas | 🗓 ${date}\n`
+    teks += `   🔗 ${link}\n\n`
   })
 
   teks += `Sumber: Kompas`

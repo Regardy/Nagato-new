@@ -1,11 +1,9 @@
 /*
 📌 Nama Fitur: Pornhub Logo Generator
 🏷️ Type : Plugin ESM
-🔗 Sumber API: https://apikey.sazxofficial.web.id
-✍️  Convert by ZenzXD
 */
 
-import fetch from 'node-fetch'
+import { createCanvas, FONTS, roundRect } from '../lib/maker-utils.js'
 
 const handler = async (m, { conn, args, text, command }) => {
   if (!text || !text.includes('|')) {
@@ -16,15 +14,48 @@ const handler = async (m, { conn, args, text, command }) => {
   if (!text1 || !text2) return m.reply('Kedua teks harus diisi!')
 
   try {
-    const apiUrl = `https://apikey.sazxofficial.web.id/api/imagecreator/pornhub?text1=${encodeURIComponent(text1)}&text2=${encodeURIComponent(text2)}`
-    const res = await fetch(apiUrl)
-    const json = await res.json()
+    const width = 900
+    const height = 320
+    const canvas = createCanvas(width, height)
+    const ctx = canvas.getContext('2d')
+    ctx.fillStyle = '#000000'
+    ctx.fillRect(0, 0, width, height)
 
-    if (!json.status) return m.reply('Gagal mengambil gambar dari API.')
+    let fontSize = 120
+    while (fontSize > 34) {
+      ctx.font = `${fontSize}px ${FONTS.black}`
+      const w1 = ctx.measureText(text1).width
+      const w2 = ctx.measureText(text2).width + fontSize * 0.55
+      if (w1 + w2 + 20 <= width - 80) break
+      fontSize -= 4
+    }
+
+    ctx.font = `${fontSize}px ${FONTS.black}`
+    ctx.textBaseline = 'middle'
+    ctx.textAlign = 'left'
+    const w1 = ctx.measureText(text1).width
+    const boxPad = fontSize * 0.28
+    const w2 = ctx.measureText(text2).width
+    const boxW = w2 + boxPad * 2
+    const totalW = w1 + boxW
+    const startX = (width - totalW) / 2
+    const centerY = height / 2
+
+    ctx.fillStyle = '#ffffff'
+    ctx.fillText(text1, startX, centerY)
+
+    const boxX = startX + w1
+    const boxH = fontSize * 1.12
+    ctx.fillStyle = '#ff9000'
+    roundRect(ctx, boxX, centerY - boxH / 2, boxW, boxH, fontSize * 0.12)
+    ctx.fill()
+
+    ctx.fillStyle = '#000000'
+    ctx.fillText(text2, boxX + boxPad, centerY)
 
     await conn.sendMessage(m.chat, {
-      image: { url: json.result },
-      caption: `✅ *Berhasil membuat logo Pornhub*\n\n• *Text1:* ${text1}\n• *Text2:* ${text2}`
+      image: canvas.toBuffer('image/png'),
+      caption: `✅ *Berhasil membuat logo*\n\n• *Text1:* ${text1}\n• *Text2:* ${text2}`
     }, { quoted: m })
 
   } catch (e) {

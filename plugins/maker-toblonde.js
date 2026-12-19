@@ -1,17 +1,4 @@
-import fetch from 'node-fetch'
-import axios from 'axios'
-import FormData from 'form-data'
-import fs from 'fs'
-import path from 'path'
-
-async function uguu(filePath) {
-  const form = new FormData()
-  form.append('files[]', fs.createReadStream(filePath))
-  const { data } = await axios.post('https://uguu.se/upload', form, {
-    headers: { ...form.getHeaders() }
-  })
-  return data.files[0].url
-}
+import sharp from 'sharp'
 
 let handler = async (m, { conn }) => {
   await m.react('✨')
@@ -21,7 +8,7 @@ let handler = async (m, { conn }) => {
     return conn.sendMessage(
       m.chat,
       { text: 'ℹ️ Cara pakai:\nReply gambar lalu ketik *.toblonde*' },
-      { quoted: global.fkontak }
+      { quoted: m }
     )
   }
 
@@ -30,27 +17,24 @@ let handler = async (m, { conn }) => {
     return conn.sendMessage(
       m.chat,
       { text: 'ℹ️ Cara pakai:\nReply gambar lalu ketik *.toblonde*' },
-      { quoted: global.fkontak }
+      { quoted: m }
     )
   }
 
   let buffer = await q.download().catch(() => null)
-  if (!buffer) return
-
-  // buat temp file
-  let ext = mime.split('/')[1] || 'png'
-  let tempFile = path.join(process.cwd(), `toblonde_${Date.now()}.${ext}`)
-  fs.writeFileSync(tempFile, buffer)
+  if (!buffer) return m.reply('❌ Gagal mengunduh gambar.')
 
   try {
-    // upload ke uguu
-    let srcUrl = await uguu(tempFile)
-
-    let apiUrl = `https://api-faa.my.id/faa/toblonde?url=${encodeURIComponent(srcUrl)}`
-    let res = await fetch(apiUrl)
-    if (!res.ok) throw 'API error'
-
-    let resultBuffer = await res.buffer()
+    const resultBuffer = await sharp(buffer)
+      .rotate()
+      .recomb([
+        [1.12, 0.06, 0.0],
+        [0.05, 1.08, 0.0],
+        [0.0, 0.02, 0.78]
+      ])
+      .modulate({ brightness: 1.08, saturation: 0.9 })
+      .jpeg({ quality: 92 })
+      .toBuffer()
 
     await conn.sendMessage(
       m.chat,
@@ -58,17 +42,15 @@ let handler = async (m, { conn }) => {
         image: resultBuffer,
         caption: '✨ To Blonde'
       },
-      { quoted: global.fkontak }
+      { quoted: m }
     )
   } catch (e) {
     console.error(e)
     await conn.sendMessage(
       m.chat,
       { text: '❌ Gagal memproses gambar' },
-      { quoted: global.fkontak }
+      { quoted: m }
     )
-  } finally {
-    if (fs.existsSync(tempFile)) fs.unlinkSync(tempFile)
   }
 }
 

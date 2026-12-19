@@ -1,12 +1,10 @@
 /*
 📌 Nama Fitur: Fake Tweet [nyesuain jam ama hari dan pp nya]
 🏷️ Type : Plugin ESM
-🔗 Sumber : https://whatsapp.com/channel/0029Vb91Rbi2phHGLOfyPd3N
-🔗 Sumber Api : https://fastrestapis.fasturl.cloud
-✍️ Convert By ZenzXD
 */
 
-import fetch from 'node-fetch';
+import { renderTweet } from '../lib/social-cards.js'
+import { imageFromUrl } from '../lib/maker-utils.js'
 
 function formatDate() {
   const date = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Jakarta' }));
@@ -27,23 +25,32 @@ const handler = async (m, { conn, args, usedPrefix, command }) => {
   }
 
   const name = input[0].trim();
-  const username = input[1].trim();
+  const username = input[1].trim().replace(/^@/, '');
   const content = input.slice(2).join(',').trim();
 
   const { formattedTime, formattedDate } = formatDate();
 
-  let ppUrl = 'https://files.catbox.moe/ifx2y7.png';
+  let ppUrl = null;
   try {
     ppUrl = await conn.profilePictureUrl(m.sender, 'image');
   } catch {}
-
-  const imageUrl = `https://fastrestapis.fasturl.cloud/maker/tweet?content=${encodeURIComponent(content)}&ppUrl=${encodeURIComponent(ppUrl)}&name=${encodeURIComponent(name)}&username=${encodeURIComponent(username)}&verified=true&time=${encodeURIComponent(formattedTime)}&date=${encodeURIComponent(formattedDate)}&retweets=1115&quotes=245&likes=5885&mode=dim`;
+  const avatar = await imageFromUrl(ppUrl);
 
   try {
+    const buffer = renderTweet({
+      name,
+      username,
+      content,
+      time: formattedTime,
+      date: formattedDate,
+      likes: '5885',
+      retweets: '1115',
+      quotes: '245',
+      avatar
+    });
     await conn.sendMessage(m.chat, {
-      image: { url: imageUrl },
-      caption: `*Done Bangg*\n\n• Name: ${name}\n• Username: ${username}`,
-      jpegThumbnail: await (await fetch(ppUrl)).buffer()
+      image: buffer,
+      caption: `*Done Bangg*\n\n• Name: ${name}\n• Username: @${username}`
     }, { quoted: m });
   } catch (e) {
     console.error(e);

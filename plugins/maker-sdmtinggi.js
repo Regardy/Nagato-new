@@ -1,10 +1,9 @@
 /**
  * ✧ ToSdmTinggi (URL) - Maker ✧ ───────────────────────
  * • Type   : Plugin ESM
- * • Source : https://whatsapp.com/channel/0029VbAXhS26WaKugBLx4E05
- * • C by   : SXZnightmare 
- * • API    : https://zenzxz.dpdns.org/
  */
+
+import { createCanvas, FONTS, drawImageCover, imageFromUrl, roundRect } from '../lib/maker-utils.js'
 
 let handler = async (m, { args, conn }) => {
   await conn.sendMessage(m.chat, { react: { text: '⏳', key: m.key } })
@@ -15,13 +14,58 @@ let handler = async (m, { args, conn }) => {
       throw '*📸 Kirim perintah seperti ini:*\n*.tosdmtinggi https://example.com/gambar.jpg*'
     }
 
-    let api = `https://zenzxz.dpdns.org/maker/tosdmtinggi?url=${encodeURIComponent(url)}`
-    let res = await fetch(api)
-    if (!res.ok) throw '*⚠️ Gagal memproses gambar! Pastikan URL valid dan gambar dapat diakses.*'
+    const img = await imageFromUrl(url)
+    if (!img) throw '*⚠️ Gagal memproses gambar! Pastikan URL valid dan gambar dapat diakses.*'
 
-    let buffer = await res.arrayBuffer()
+    const width = 720
+    const height = 720
+    const canvas = createCanvas(width, height)
+    const ctx = canvas.getContext('2d')
+
+    drawImageCover(ctx, img, 0, 0, width, height)
+
+    const grad = ctx.createLinearGradient(0, 0, width, height)
+    grad.addColorStop(0, 'rgba(120,53,15,0.12)')
+    grad.addColorStop(0.55, 'rgba(234,179,8,0.10)')
+    grad.addColorStop(1, 'rgba(24,24,27,0.85)')
+    ctx.fillStyle = grad
+    ctx.fillRect(0, 0, width, height)
+
+    // crown
+    ctx.fillStyle = '#facc15'
+    ctx.strokeStyle = '#713f12'
+    ctx.lineWidth = 4
+    ctx.beginPath()
+    ctx.moveTo(width / 2 - 90, 130)
+    ctx.lineTo(width / 2 - 62, 58)
+    ctx.lineTo(width / 2 - 22, 106)
+    ctx.lineTo(width / 2, 44)
+    ctx.lineTo(width / 2 + 22, 106)
+    ctx.lineTo(width / 2 + 62, 58)
+    ctx.lineTo(width / 2 + 90, 130)
+    ctx.closePath()
+    ctx.fill()
+    ctx.stroke()
+
+    ctx.fillStyle = '#1e293b'
+    roundRect(ctx, 70, 540, width - 140, 128, 22)
+    ctx.fill()
+    ctx.strokeStyle = '#facc15'
+    ctx.lineWidth = 5
+    roundRect(ctx, 70, 540, width - 140, 128, 22)
+    ctx.stroke()
+
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillStyle = '#facc15'
+    ctx.font = `bold 62px ${FONTS.black}`
+    ctx.fillText('SDM TINGGI', width / 2, 590)
+    ctx.fillStyle = '#fef9c3'
+    ctx.font = `bold 22px ${FONTS.bold}`
+    ctx.fillText('SIAP KERJA • SIAP SUKSES', width / 2, 636)
+
     await conn.sendMessage(m.chat, {
-      image: Buffer.from(buffer),
+      image: canvas.toBuffer('image/png'),
       caption: '*✅ Sukses! Gambar lu udah diubah jadi SDM Tinggi* 😎',
       quoted: m
     })

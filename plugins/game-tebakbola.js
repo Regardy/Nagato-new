@@ -1,7 +1,9 @@
-import axios from "axios"
+import fs from 'fs'
 
 let timeout = 60000
 let poin = 4999
+
+const normalize = s => String(s || '').toLowerCase().replace(/[^a-z0-9\s]/g, '').replace(/\s+/g, ' ').trim()
 
 let handler = async (m, { conn, usedPrefix, command }) => {
   conn.game = conn.game || {}
@@ -11,17 +13,10 @@ let handler = async (m, { conn, usedPrefix, command }) => {
     if (id in conn.game)
       return m.reply("Masih ada soal yang belum terjawab!")
 
-    let data
-    try {
-      const res = await axios.get("https://api.deline.web.id/game/tebakpemainbola")
-      if (!res.data?.result) throw new Error()
-      data = res.data.result
-    } catch {
-      return m.reply("Gagal mengambil data pemain bola, coba lagi.")
-    }
+    let src = JSON.parse(fs.readFileSync('./json/tebakbola.json', 'utf-8'))
+    const data = src[Math.floor(Math.random() * src.length)]
 
     const answer = data.jawaban.trim().toLowerCase()
-    const clue = data.deskripsi || "Tidak ada deskripsi."
 
     const caption = `
 ⚽ *TEBAK PEMAIN BOLA*
@@ -38,7 +33,7 @@ Bonus: ${poin} XP
 
     conn.game[id] = [
       msg,
-      { answer },
+      { answer, alias: data.alias || [] },
       poin,
       setTimeout(() => {
         if (conn.game[id]) {
@@ -67,16 +62,17 @@ handler.all = async function (m) {
   const id = "tebakbola-" + m.chat
   if (!(id in this.game)) return
 
-  let text = (m.text || "").trim().toLowerCase()
+  let text = normalize(m.text)
   if (!text) return
 
-  let ans = this.game[id][1].answer
+  let data = this.game[id][1]
+  let candidates = [data.answer, ...(data.alias || [])].map(normalize).filter(Boolean)
 
-  if (text === ans || text.includes(ans)) {
+  if (candidates.some(a => text === a || text.includes(a))) {
     clearTimeout(this.game[id][3])
     this.reply(
       m.chat,
-      `🎉 *Benar!* Pemain tersebut adalah: *${ans.toUpperCase()}*`,
+      `🎉 *Benar!* Pemain tersebut adalah: *${data.answer.toUpperCase()}*`,
       this.game[id][0]
     )
     delete this.game[id]

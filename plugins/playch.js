@@ -3,10 +3,12 @@ import fs from 'fs'
 import path from 'path'
 import os from 'os'
 import { exec } from 'child_process'
+import { getInfo, downloadAudio } from '../lib/local-downloader.js'
 
 let handler = async (m, { conn, text, command, usedPrefix, isOwner }) => {
+  let tempInput, tempOutput
   try {
-    if (!isOwner) return m.reply('Fitur ini hanya untuk owner bot!')
+    if (!isOwner) return m.reply('Fitur ini hanya untuk bot owner!')
     if (!text) return m.reply(`Contoh:\n${usedPrefix}${command} judul lagu`)
 
     let idchannel = global.chId
@@ -22,28 +24,17 @@ let handler = async (m, { conn, text, command, usedPrefix, isOwner }) => {
       newsletterName: botname
     }
 
-    const api = `https://api.deline.web.id/downloader/ytplay?q=${encodeURIComponent(text)}`
-    const { data } = await axios.get(api)
+    const search = `ytsearch1:${text}`
+    const info = await getInfo(search).catch(() => null)
+    const title = info?.title || text
+    const thumbnail = info?.thumbnail || info?.thumbnails?.at(-1)?.url
+    const youtubeUrl = /^https?:\/\//.test(info?.webpage_url || '') ? info.webpage_url : search
 
-    if (!data || !data.status || !data.result) return m.reply('Lagu tidak ditemukan.')
+    const { buffer } = await downloadAudio(youtubeUrl)
 
-    const info = data.result
-    const title = info.title
-    const thumbnail = info.thumbnail
-    const downloadUrl = info.dlink
-    const youtubeUrl = info.url
-
-    if (!downloadUrl || !youtubeUrl) return m.reply('Data dari API tidak lengkap.')
-
-    const audioReq = await axios.get(downloadUrl, {
-      responseType: 'arraybuffer',
-      headers: { 'User-Agent': 'Mozilla/5.0' }
-    })
-
-    const tempInput = path.join(os.tmpdir(), `${Date.now()}_input.mp3`)
-    const tempOutput = path.join(os.tmpdir(), `${Date.now()}_output.opus`)
-
-    fs.writeFileSync(tempInput, Buffer.from(audioReq.data))
+    tempInput = path.join(os.tmpdir(), `${Date.now()}_input.mp3`)
+    tempOutput = path.join(os.tmpdir(), `${Date.now()}_output.opus`)
+    fs.writeFileSync(tempInput, buffer)
 
     await new Promise((resolve, reject) => {
       exec(
@@ -81,13 +72,13 @@ let handler = async (m, { conn, text, command, usedPrefix, isOwner }) => {
 
     await conn.sendMessage(idchannel, messageData)
 
-    if (fs.existsSync(tempInput)) fs.unlinkSync(tempInput)
-    if (fs.existsSync(tempOutput)) fs.unlinkSync(tempOutput)
-
     await m.reply(`Berhasil mengirim VN ke channel:\n${title}`)
   } catch (e) {
     console.error(e)
     m.reply('Terjadi kesalahan saat memproses permintaan.')
+  } finally {
+    if (tempInput && fs.existsSync(tempInput)) fs.unlinkSync(tempInput)
+    if (tempOutput && fs.existsSync(tempOutput)) fs.unlinkSync(tempOutput)
   }
 }
 

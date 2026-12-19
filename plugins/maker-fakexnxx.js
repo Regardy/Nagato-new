@@ -1,4 +1,4 @@
-import fetch from 'node-fetch'
+import { createCanvas, FONTS, fitText, roundRect } from '../lib/maker-utils.js'
 
 let handler = async (m, { conn, text }) => {
   let [name, quote] = text.split('|').map(v => v.trim())
@@ -6,25 +6,66 @@ let handler = async (m, { conn, text }) => {
     throw 'Penggunaan: .fakexnxx <nama> | <quote>\nContoh: .fakexnxx zenn | Hai nama saya zen.'
   }
 
-  let apiUrl = `https://api.siputzx.my.id/api/m/fake-xnxx?name=${encodeURIComponent(name)}&quote=${encodeURIComponent(quote)}&likes=999`
+  try {
+    const width = 860
+    const height = 540
+    const canvas = createCanvas(width, height)
+    const ctx = canvas.getContext('2d')
 
-  let res = await fetch(apiUrl)
-  let contentType = res.headers.get('content-type')
+    ctx.fillStyle = '#09090b'
+    ctx.fillRect(0, 0, width, height)
 
-  if (contentType.includes('application/json')) {
-    let json = await res.json()
-    if (!json.status) throw json.error || 'Gagal membuat gambar.'
-    if (!json.result?.url) throw 'Gagal mendapatkan URL gambar.'
-    
+    ctx.fillStyle = '#f97316'
+    ctx.fillRect(0, 0, width, 94)
+    ctx.fillStyle = '#ffffff'
+    ctx.font = `bold 46px ${FONTS.black}`
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'middle'
+    ctx.fillText('XNXX', 42, 49)
+    ctx.fillStyle = 'rgba(0,0,0,0.55)'
+    ctx.font = `bold 20px ${FONTS.bold}`
+    ctx.fillText('FAKE QUOTE', 196, 52)
+
+    ctx.fillStyle = '#18181b'
+    roundRect(ctx, 38, 128, width - 76, 300, 18)
+    ctx.fill()
+    ctx.strokeStyle = '#f97316'
+    ctx.lineWidth = 2
+    roundRect(ctx, 38, 128, width - 76, 300, 18)
+    ctx.stroke()
+
+    const fitted = fitText(ctx, `"${quote}"`, {
+      maxWidth: width - 140,
+      maxHeight: 230,
+      maxSize: 50,
+      minSize: 24,
+      lineHeight: 1.28,
+      family: FONTS.bold
+    })
+    ctx.fillStyle = '#ffffff'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'top'
+    let y = 180
+    for (const line of fitted.lines) {
+      ctx.fillText(line, width / 2, y)
+      y += fitted.lineHeight
+    }
+
+    ctx.fillStyle = '#a1a1aa'
+    ctx.font = `24px ${FONTS.regular}`
+    ctx.textAlign = 'left'
+    ctx.fillText(`— ${name}`, 64, 462)
+    ctx.fillStyle = '#ef4444'
+    ctx.textAlign = 'right'
+    ctx.fillText('❤️ 999 likes', width - 64, 462)
+
     await conn.sendMessage(m.chat, {
-      image: { url: json.result.url },
+      image: canvas.toBuffer('image/png'),
       caption: `Selesai!\n\nNama: ${name}\nQuote: ${quote}`
     }, { quoted: m })
-  } else {
-    await conn.sendMessage(m.chat, {
-      image: { url: apiUrl },
-      caption: `Selesai!\n\nNama: ${name}\nQuote: ${quote}`
-    }, { quoted: m })
+  } catch (e) {
+    console.error(e)
+    m.reply('Gagal membuat gambar.')
   }
 }
 
